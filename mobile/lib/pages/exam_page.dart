@@ -201,12 +201,18 @@ class _ExamPageState extends State<ExamPage> {
               ShadAlert(
                 icon: const Icon(LucideIcons.info),
                 title: Text(
-                  exam.maximumsMissing
+                  exam.outcomesMissing
+                      ? 'Soru–PÇ eşleşmesi eksik'
+                      : exam.maximumsMissing
                       ? 'Tam puanlar girilmedi'
                       : 'Sınav türü okunamadı',
                 ),
                 description: Text(
-                  exam.maximumsMissing
+                  exam.outcomesMissing
+                      ? '${exam.missingOutcomeQuestions} sorularının PÇ’si kâğıttan '
+                            'okunamadı. Puanların PÇ’lere işlemesi için Sınav '
+                            'bilgileri’nden girin.'
+                      : exam.maximumsMissing
                       ? 'Puanlar okunuyor ve PÇ’lere göre toplanıyor; yüzde '
                             'için her sorunun tam puanını girin.'
                       : 'Vize/final ağırlığı için sınav türünü seçin.',

@@ -37,6 +37,11 @@ pub(crate) fn warning_text(warning: &ImportWarning) -> String {
         ImportWarning::SummedSubQuestionPoints(id) => {
             format!("S{id} tam puanı alt şıkların puanları toplanarak bulundu; kontrol edin.")
         }
+        ImportWarning::MissingOutcome(id) => {
+            format!(
+                "S{id} için PÇ okunamadı; Sınav bilgileri’nden girin, yoksa puanı PÇ’lere işlemez."
+            )
+        }
         ImportWarning::UnweightedOutcomes(id) => {
             format!("S{id} birden fazla PÇ ile ilişkili; puan dağılımını belirtin.")
         }

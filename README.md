@@ -2,7 +2,7 @@
 
 An offline-first Rust core that turns a phone photo of an İnönü exam sheet into per-student
 learning-outcome (PÇ) results, with every uncertain field routed to instructor review. The same
-core is meant to run on iOS and Android (Flutter UI planned).
+core runs on Android and iOS inside the Flutter app in `mobile/`.
 
 ## Workspace layout
 
@@ -81,12 +81,15 @@ app can be shown without paper.
 
 **No set-up: the exam is recognised from the sheet.** "Kâğıt okut" on the home screen opens the
 camera; the first sheet shown is enough to set up the exam, without its Word file. The form is a
-university standard (the header and the rows of the Soru-PÇ table are always in the same place), so
-once the sheet is located the question columns are found from the table's printed lines (any number
-of questions, up to 20: the table ends where its horizontal lines do, the columns are the vertical
-lines when they come out about equally wide, otherwise an equally spaced layout snapped to the lines;
-robust to shadows, blur and a slightly turned photo; tested on 2, 4, 6 and 10 questions,
-`tools/synthetic/column_variants.py`), and the printed texts — `(S1)-PÇ2` per column, the course code and
+university standard: the sheet is located by its header, and the Soru-PÇ table is then found from its
+own printed lines. Its rows are where the template has them on most forms; a form that prints the
+table lower or with taller rows is recognised by the table's label column (`Soru-PÇ İlişkisi`,
+`Puan:`, `Not:`), which no other block of lines on the page carries. The question columns are the
+table's vertical lines (any number of questions, up to 20: the table ends where its horizontal lines
+do, the columns are the vertical lines when they come out about equally wide, otherwise an equally
+spaced layout snapped to the lines; robust to shadows, blur and a slightly turned photo; tested on 2,
+4, 6 and 10 questions, `tools/synthetic/column_variants.py`), and the printed texts — `(S1)-PÇ2` per
+column, or `(S3,S4)-PÇ3` over two columns, the course code and
 name, the exam kind and term in the title, the group — are read with PaddleOCR's PP-OCRv4 mobile
 recognition model (`models/ppocr-v4-rec.onnx`, Apache-2.0, run with `tract` in Rust; 7 crops read in
 parallel, about 0.2 s per frame on a laptop). Fields are voted over consecutive frames and the exam is
@@ -94,7 +97,9 @@ taken once each field agrees in two frames. The course and exam are then saved a
 goes on with the same sheet: its scores are read and summed per PÇ at once. The maximum scores are not
 printed on the sheet; until the instructor enters them (whenever convenient, from the scan screen or
 the exam page, together with any correction to what was read) the PÇ are shown in points, and entering
-them turns every saved sheet's PÇ into percentages. A sheet of an exam that is already saved goes
+them turns every saved sheet's PÇ into percentages. A question whose PÇ label could not be read is
+named on the exam page and filled in the same way; until then its score reaches no PÇ. A sheet of an
+exam that is already saved goes
 straight to scanning. The Word import and the roster remain optional.
 
 **Live scanning.** "Kâğıt tara" keeps the camera open: the instructor shows one sheet after

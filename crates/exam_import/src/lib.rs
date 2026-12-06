@@ -66,6 +66,10 @@ pub enum ImportWarning {
     MissingMaximumScore(QuestionId),
     /// Points were found only on sub-items and were added up.
     SummedSubQuestionPoints(QuestionId),
+    /// No learning outcome was read for the question (the printed mapping
+    /// could not be read); its score cannot reach any PÇ until the
+    /// instructor fills it in.
+    MissingOutcome(QuestionId),
     /// Several PÇ without weights: the instructor must split the points.
     UnweightedOutcomes(QuestionId),
     /// A numbered question in the text that the table does not list.

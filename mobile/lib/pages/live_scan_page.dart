@@ -222,6 +222,8 @@ class _LiveScanPageState extends State<LiveScanPage>
                 update: _update,
                 details: widget.exam.stored.definition == null
                     ? null
+                    : widget.exam.outcomesMissing
+                    ? 'PÇ’leri gir'
                     : widget.exam.maximumsMissing
                     ? 'Tam puanları gir'
                     : widget.exam.info.examKind == null

@@ -170,9 +170,9 @@ class _ExamDetailsPageState extends State<ExamDetailsPage> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Soru–PÇ eşleşmeleri kâğıttan okundu. Tam puanlar kâğıtta '
-            'yazmıyor: girilene kadar PÇ’ler puan olarak gösterilir, '
-            'girilince yüzdeler hesaplanır.',
+            'Soru–PÇ eşleşmeleri kâğıttan okundu; okunamayanları buradan '
+            'girin. Tam puanlar kâğıtta yazmıyor: girilene kadar PÇ’ler puan '
+            'olarak gösterilir, girilince yüzdeler hesaplanır.',
             style: theme.textTheme.muted,
           ),
           const SizedBox(height: 12),

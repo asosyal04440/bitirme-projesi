@@ -46,8 +46,19 @@ class ExamEntry {
   /// sheet): its PÇ are shown in points until the instructor enters it.
   bool get maximumsMissing => info.questions.any((q) => q.maximumScore == null);
 
+  /// Some question's PÇ could not be read off the sheet: its score reaches no
+  /// PÇ until the instructor fills the mapping in.
+  bool get outcomesMissing => info.questions.any((q) => q.outcomes.isEmpty);
+
+  /// "S2, S5" — the questions whose PÇ is still missing.
+  String get missingOutcomeQuestions => [
+    for (final q in info.questions)
+      if (q.outcomes.isEmpty) q.id,
+  ].join(', ');
+
   /// Exam details the instructor may still fill in after scanning started.
-  bool get detailsMissing => maximumsMissing || info.examKind == null;
+  bool get detailsMissing =>
+      maximumsMissing || outcomesMissing || info.examKind == null;
 
   /// The reader loads the recognizer model, so it is built on first use.
   Future<ExamReader> reader() => _reader ??= _createReader(stored);

@@ -2,7 +2,8 @@
 //! result must match what the Word import says about the same exam.
 
 use exam_core::domain::{ModelVersion, QuestionId, ScoreValue};
-use exam_infrastructure::detect::{detect_exam, table_lines};
+use exam_import::ImportWarning;
+use exam_infrastructure::detect::{detect_exam, table_lines, table_rows_in};
 use exam_infrastructure::printed::PrintedTextReader;
 use exam_infrastructure::recognition::CellRecognizer;
 use exam_infrastructure::sheet::{SheetTemplate, TemplateSheetAnalyzer};
@@ -87,9 +88,12 @@ fn the_question_columns_are_found_on_poor_photos() {
         let photo = photo(index);
         let located = template.locate(&photo, None);
         let lines = table_lines(&template, &photo, &located).unwrap();
-        assert_eq!(lines.len(), 5, "sheet {index}: {lines:?}");
+        assert_eq!(lines.score.len(), 5, "sheet {index}: {lines:?}");
+        // A label may cover several questions, so the mapping row can have
+        // fewer cells than the score row; it never has a sliver.
+        assert!(lines.mapping.len() >= 2, "sheet {index}: {lines:?}");
         let (page, _) = template.size();
-        for (found, expected) in lines.iter().zip(&word) {
+        for (found, expected) in lines.score.iter().zip(&word) {
             let found = found / page as f64;
             assert!(
                 (found - expected).abs() < 0.01,
@@ -122,6 +126,16 @@ fn the_exam_is_recognised_from_the_sheet_alone() {
             [("S1", "PÇ2"), ("S2", "PÇ1"), ("S3", "PÇ3"), ("S4", "PÇ2")]
                 .map(|(q, o)| (q.to_owned(), vec![o.to_owned()])),
             "{name}"
+        );
+        // Nothing is left for the instructor to fill in but the maximum score,
+        // which the sheet does not print.
+        assert!(
+            detected
+                .warnings
+                .iter()
+                .all(|w| matches!(w, ImportWarning::MissingMaximumScore(_))),
+            "{name}: {:?}",
+            detected.warnings
         );
         let meta = &detected.metadata;
         assert_eq!(meta.course_code.as_deref(), Some("BİLM374"), "{name}");
@@ -204,6 +218,78 @@ fn a_reader_built_from_the_detected_exam_reads_like_the_word_one() {
 }
 
 #[test]
+fn the_table_is_found_where_the_sheet_prints_it() {
+    // A form that prints its Soru-PÇ table lower on the page: its rows are
+    // found on the photo, not taken from the template.
+    let (template, printed) = (template(), printed());
+    let photo = image::open(
+        root().join("crates/exam_infrastructure/tests/fixtures/detect/table-lower.jpg"),
+    )
+    .unwrap()
+    .to_rgb8();
+    let located = template.locate(&photo, None);
+    let found = table_rows_in(&template, &photo, &located).expect("rows on the photo");
+    let expected = template.table_rows();
+    assert!(
+        found.mapping.0 - expected.mapping.0 > 40.0,
+        "found {found:?} at {}",
+        expected.mapping.0
+    );
+    let detected = detect_exam(&template, &printed, &photo, &located).unwrap();
+    let pairs: Vec<(String, Vec<String>)> = detected
+        .questions
+        .iter()
+        .map(|q| {
+            (
+                q.printed_id.clone(),
+                q.outcomes.iter().map(|o| o.as_str().to_owned()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        pairs,
+        [("S1", "PÇ2"), ("S2", "PÇ1"), ("S3", "PÇ3"), ("S4", "PÇ2")]
+            .map(|(q, o)| (q.to_owned(), vec![o.to_owned()]))
+    );
+    // The reader lays its score cells out on the rows found here, not on the
+    // rows the template has.
+    let mut exam = detected.clone();
+    for question in &mut exam.questions {
+        question.maximum_score = Some(ScoreValue::from_decimal("100").unwrap());
+    }
+    let analyzer = TemplateSheetAnalyzer::for_imported_exam(
+        self::template(),
+        CellRecognizer::load(root().join("models/digit-crnn-v4.onnx")).unwrap(),
+        &exam,
+        ModelVersion::new("digit-crnn-v4", "4").unwrap(),
+    )
+    .unwrap();
+    let sheet = analyzer.read_at(&photo, &located).unwrap();
+    let to_photo = self::template().to_photo(&located).expect("page outline");
+    for (index, question) in exam.questions.iter().enumerate() {
+        let left = f64::from(question.score_column.left_twips) / 20.0;
+        let width = f64::from(question.score_column.width_twips) / 20.0;
+        let cell = exam_infrastructure::vision::Rect {
+            x: left,
+            y: found.score.0,
+            width,
+            height: found.score.1,
+        };
+        let expected = bounds(cell.corners().into_iter().map(|p| {
+            let q = to_photo.apply(p);
+            (q.x, q.y)
+        }));
+        let field = sheet
+            .fields
+            .iter()
+            .find(|f| f.field_key == format!("question:{}.earned_score", question.id))
+            .unwrap();
+        let overlap = iou(bounds(field.quad.iter().map(|p| (p.x, p.y))), expected);
+        assert!(overlap > 0.6, "S{index}: IoU {overlap:.2}");
+    }
+}
+
+#[test]
 fn exams_with_other_numbers_of_questions_are_recognised() {
     // The form's table has as many columns as the exam has questions; the
     // header and the rows stay where they are (tools/synthetic/column_variants.py).
@@ -242,9 +328,9 @@ fn exams_with_other_numbers_of_questions_are_recognised() {
                 )
             })
             .collect();
-        // Every column, numbered in order. A label the reader misses on one
-        // frame is left empty (the instructor fills it in or the next frame
-        // reads it), never read as another PÇ.
+        // Every column, numbered in order, with its PÇ read. (A label that
+        // still cannot be read is left empty for the instructor, never guessed
+        // as another PÇ.)
         let ids = |pairs: &[(String, Vec<String>)]| -> Vec<String> {
             pairs.iter().map(|(id, _)| id.clone()).collect()
         };
@@ -257,7 +343,7 @@ fn exams_with_other_numbers_of_questions_are_recognised() {
                 got.is_empty()
             })
             .count();
-        assert!(missed <= 1, "{name}: {found:?}");
+        assert_eq!(missed, 0, "{name}: {found:?}");
         assert_eq!(
             detected.metadata.course_code.as_deref(),
             Some("BİLM374"),

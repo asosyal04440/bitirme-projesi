@@ -120,6 +120,21 @@ pub struct SheetTemplate {
     size: (usize, usize),
     aligner: Aligner,
     registrar: Registrar,
+    label_column: LabelColumn,
+}
+
+/// The blank `Soru-PÇ` table's label column (`Soru-PÇ İlişkisi`, `Puan:`,
+/// `Not:`): printed the same on every form, and only beside the table, so it
+/// tells the table apart from other blocks of lines.
+#[derive(Debug, Clone)]
+pub struct LabelColumn {
+    /// Its left and right edge, in template pixels; its rows are the table's.
+    pub left: f64,
+    pub right: f64,
+    /// Its blank print, one sample per template pixel, row by row.
+    pub width: usize,
+    pub height: usize,
+    pub values: Vec<f32>,
 }
 
 impl SheetTemplate {
@@ -204,6 +219,12 @@ impl SheetTemplate {
             width: w - first.mapping_cell.x - 3.0,
             height: table_bottom - first.mapping_cell.y + 6.0,
         };
+        let label_column = LabelColumn::from_blank(
+            blank,
+            first.mapping_cell.x,
+            first.mapping_cell.y,
+            table_bottom,
+        );
         let mut template = Self {
             template_id: file.template_id,
             header,
@@ -214,6 +235,7 @@ impl SheetTemplate {
             size: (blank.width() as usize, blank.height() as usize),
             aligner: Aligner::from_cells(1, 1, &[]),
             registrar: Registrar::new(blank, &[columns]),
+            label_column,
         };
         template.rebuild_aligner();
         Ok(template)
@@ -294,12 +316,18 @@ impl SheetTemplate {
         self.size
     }
 
+    /// The blank print of the table's label column.
+    pub fn label_column(&self) -> &LabelColumn {
+        &self.label_column
+    }
+
     pub fn header(&self) -> Option<&HeaderCells> {
         self.header.as_ref()
     }
 
-    /// Rows of the `Soru-PÇ` table: they are the same on every sheet of the
-    /// form, only the number and width of the columns vary.
+    /// Rows of the `Soru-PÇ` table as the template has them: where the sheet's
+    /// own rows are looked for (see [`crate::detect::table_rows_in`]); a form may
+    /// print them elsewhere or taller.
     pub fn table_rows(&self) -> TableRows {
         let first = &self.questions[0];
         let row = |r: Rect| (r.y, r.height);
@@ -367,9 +395,39 @@ impl SheetTemplate {
     }
 }
 
+impl LabelColumn {
+    /// The column between the table's left edge (its strongest vertical line
+    /// left of the first question column) and the first question column.
+    fn from_blank(blank: &image::GrayImage, first_column: f64, top: f64, bottom: f64) -> Self {
+        let (top, bottom) = (top.round() as u32 + 2, bottom.round() as u32 - 2);
+        let right = first_column.round() as u32;
+        let dark = |x: u32| {
+            (top..bottom)
+                .filter(|&y| blank.get_pixel(x, y)[0] < 150)
+                .count()
+        };
+        let edge = (0..right.saturating_sub(10))
+            .max_by_key(|&x| (dark(x), x))
+            .unwrap_or(0);
+        // Both closing lines are part of the print: a pixel or two outside them.
+        let (left, right) = (edge.saturating_sub(3), (right + 3).min(blank.width() - 1));
+        let (width, height) = ((right - left) as usize, (bottom - top) as usize);
+        let values = (top..bottom)
+            .flat_map(|y| (left..right).map(move |x| f32::from(blank.get_pixel(x, y)[0])))
+            .collect();
+        Self {
+            left: f64::from(left),
+            right: f64::from(right),
+            width,
+            height,
+            values,
+        }
+    }
+}
+
 /// Vertical position `(y, height)` of each row of the `Soru-PÇ` table and the
 /// left edge of its first question column, in template pixels.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TableRows {
     pub mapping: (f64, f64),
     pub score: (f64, f64),
@@ -533,10 +591,35 @@ impl TemplateSheetAnalyzer {
         let student = t
             .aligner
             .align(photo, &to_photo, &[t.name_cell, t.number_cell]);
-        let mut table_cells: Vec<Rect> = t.questions.iter().map(|q| q.score_cell).collect();
-        table_cells.push(t.total_cell);
-        table_cells.extend(t.questions.iter().map(|q| q.mapping_cell));
-        let table = t.aligner.align(photo, &to_photo, &table_cells);
+        // The table's rows are found again on this sheet: another form may print
+        // its table lower on the page, or with rows of another height. The
+        // aligner is built from the cells, so a moved table needs its own.
+        // A row or two of difference is the registration's own noise: for a form
+        // that prints its table where the template has it, the template's rows
+        // are the more precise ones.
+        let found = crate::detect::table_rows_in(t, photo, located);
+        let moved = found.is_some_and(|rows| (rows.score.0 - t.table_rows().score.0).abs() > 6.0);
+        let rows = if moved { found } else { None }.unwrap_or_else(|| t.table_rows());
+        let moved_cell = |cell: Rect, row: (f64, f64)| Rect {
+            y: row.0,
+            height: row.1,
+            ..cell
+        };
+        let total_cell = moved_cell(t.total_cell, rows.total);
+        let mut table_cells: Vec<Rect> = t
+            .questions
+            .iter()
+            .map(|q| moved_cell(q.score_cell, rows.score))
+            .collect();
+        table_cells.push(total_cell);
+        table_cells.extend(
+            t.questions
+                .iter()
+                .map(|q| moved_cell(q.mapping_cell, rows.mapping)),
+        );
+        let aligner = moved.then(|| Aligner::from_cells(t.size().0, t.size().1, &table_cells));
+        let aligner = aligner.as_ref().unwrap_or(&t.aligner);
+        let table = aligner.align(photo, &to_photo, &table_cells);
 
         let mut cells = vec![
             (

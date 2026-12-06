@@ -14,8 +14,8 @@ exam-application = { path = "../../crates/exam_application" }
 exam-import = { path = "../../crates/exam_import" }
 exam-infrastructure = { path = "../../crates/exam_infrastructure" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
-rust_xlsxwriter = "0.99.1"
-zip = { version = "9", default-features = false }
+rust_xlsxwriter = "0.105.0"
+zip = { version = "9.9", default-features = false }
 
 [dev-dependencies]
 serde_json = "1"

@@ -98,8 +98,21 @@ impl ExamDefinition {
         }
         let warnings = questions
             .iter()
-            .filter(|q| q.maximum_score.is_none())
-            .map(|q| ImportWarning::MissingMaximumScore(q.id.clone()))
+            .flat_map(|q| {
+                q.maximum_score
+                    .is_none()
+                    .then(|| ImportWarning::MissingMaximumScore(q.id.clone()))
+                    .into_iter()
+                    .chain(
+                        q.outcomes
+                            .is_empty()
+                            .then(|| ImportWarning::MissingOutcome(q.id.clone())),
+                    )
+                    .chain(
+                        (q.outcomes.len() > 1)
+                            .then(|| ImportWarning::UnweightedOutcomes(q.id.clone())),
+                    )
+            })
             .collect();
         Ok(ImportedExam {
             metadata: ExamMetadata {
