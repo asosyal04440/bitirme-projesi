@@ -21,6 +21,28 @@ pub const MAX_WIDTH: usize = 512;
 const WIDTH_MULTIPLE: usize = 4;
 /// Input columns per output frame (two 2x poolings along the width).
 const FRAME_STRIDE: usize = 4;
+/// Light normalization (`normalize_light` in model.py): the window the paper's
+/// brightness is estimated over, the shares of the grey levels stretched to
+/// black and kept white, and the largest contrast gain.
+const LIGHT_WINDOW: usize = 9;
+const LIGHT_LOW: f64 = 0.01;
+const LIGHT_HIGH: f64 = 0.99;
+const LIGHT_MAX_GAIN: f32 = 8.0;
+/// ONNX metadata key that marks a model trained on light-normalized input.
+const LIGHT_METADATA: &str = "onnx.metadata_props.light_normalized";
+/// With a light-normalized model added (`with_light_model`), it reads every
+/// score and total cell first (a student number: see `read`); the plain
+/// model is asked too when the light model's least
+/// certain character is below this and the crop is neither dark (median paper
+/// brightness below `HARD_PAPER`) nor faint (1st to 99th percentile grey range
+/// below `HARD_CONTRAST`), and the more confident of the two readings is kept.
+/// Chosen on real bank checks (ORAND-CAR-2014), CVL strings under synthetic
+/// degradations and the synthetic sheets' crops: the light model reads real
+/// paper and bad photos far better, the plain one keeps the edge on the
+/// synthetic sheets' clean cells.
+const LIGHT_TRUSTED_FROM: f32 = 0.9;
+const HARD_PAPER: f32 = 150.0;
+const HARD_CONTRAST: f32 = 40.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct RgbImage<'a> {
@@ -111,11 +133,18 @@ fn target_width(height: usize, width: usize) -> usize {
     scaled.clamp(MIN_WIDTH, MAX_WIDTH)
 }
 
-/// Pixel-centre aligned bilinear resize with edge clamping, then white padding
-/// on the right to a multiple of 4 and scaling to [-1, 1] (channel-major).
-pub fn preprocess(image: &RgbImage<'_>) -> CellTensor {
+/// Pixel-centre aligned bilinear resize with edge clamping, then (`light`)
+/// light normalization, white padding on the right to a multiple of 4 and
+/// scaling to [-1, 1] (channel-major).
+pub fn preprocess(image: &RgbImage<'_>, light: bool) -> CellTensor {
+    let (resized, width) = resize(image);
+    to_tensor(resized, width, light)
+}
+
+/// The bilinear resize to the input height: pixels in [0, 255],
+/// channel-major, and their width.
+fn resize(image: &RgbImage<'_>) -> (Vec<f32>, usize) {
     let width = target_width(image.height, image.width);
-    let padded = width.div_ceil(WIDTH_MULTIPLE) * WIDTH_MULTIPLE;
     let source = |position: usize, target: usize, size: usize| {
         let coordinate = ((position as f64 + 0.5) * size as f64 / target as f64 - 0.5)
             .clamp(0.0, (size - 1) as f64);
@@ -131,14 +160,33 @@ pub fn preprocess(image: &RgbImage<'_>) -> CellTensor {
         .collect();
     let columns: Vec<_> = (0..width).map(|x| source(x, width, image.width)).collect();
 
-    let mut data = vec![1.0_f32; 3 * INPUT_HEIGHT * padded];
+    // Resized pixels in [0, 255], channel-major, `width` wide.
+    let mut resized = vec![0.0_f32; 3 * INPUT_HEIGHT * width];
     for c in 0..3 {
         for (y, &(y0, y1, wy)) in rows.iter().enumerate() {
             for (x, &(x0, x1, wx)) in columns.iter().enumerate() {
                 let top = image.channel(x0, y0, c) * (1.0 - wx) + image.channel(x1, y0, c) * wx;
                 let bottom = image.channel(x0, y1, c) * (1.0 - wx) + image.channel(x1, y1, c) * wx;
-                let value = top * (1.0 - wy) + bottom * wy;
-                data[(c * INPUT_HEIGHT + y) * padded + x] = value / 127.5 - 1.0;
+                resized[(c * INPUT_HEIGHT + y) * width + x] = top * (1.0 - wy) + bottom * wy;
+            }
+        }
+    }
+    (resized, width)
+}
+
+/// (`light`) light normalization, white padding on the right to a multiple of
+/// 4 and scaling to [-1, 1].
+fn to_tensor(mut resized: Vec<f32>, width: usize, light: bool) -> CellTensor {
+    if light {
+        normalize_light(&mut resized, width);
+    }
+    let padded = width.div_ceil(WIDTH_MULTIPLE) * WIDTH_MULTIPLE;
+    let mut data = vec![1.0_f32; 3 * INPUT_HEIGHT * padded];
+    for c in 0..3 {
+        for y in 0..INPUT_HEIGHT {
+            for x in 0..width {
+                data[(c * INPUT_HEIGHT + y) * padded + x] =
+                    resized[(c * INPUT_HEIGHT + y) * width + x] / 127.5 - 1.0;
             }
         }
     }
@@ -146,6 +194,93 @@ pub fn preprocess(image: &RgbImage<'_>) -> CellTensor {
         width: padded,
         data,
     }
+}
+
+/// Evens out the lighting of a resized crop (channel-major, `width` wide,
+/// values in [0, 255]), exactly as `normalize_light` in model.py: dark
+/// exposure, a shadow over part of the cell and a pale pen all come out as
+/// dark ink on white paper. The paper's brightness is the greyscale closing of
+/// each channel over a LIGHT_WINDOW square clipped to the image; the crop is
+/// divided by it, then stretched about the paper.
+fn normalize_light(pixels: &mut [f32], width: usize) {
+    let plane = INPUT_HEIGHT * width;
+    for c in 0..3 {
+        let channel = &mut pixels[c * plane..(c + 1) * plane];
+        let paper = paper_brightness(channel, width);
+        for (value, paper) in channel.iter_mut().zip(&paper) {
+            *value = (*value / paper.max(1.0) * 255.0).min(255.0);
+        }
+    }
+    let mut grey = grey_levels(pixels, plane);
+    grey.sort_by(f32::total_cmp);
+    let at = |share: f64| grey[(share * (plane - 1) as f64).floor() as usize];
+    let (low, high) = (at(LIGHT_LOW), at(LIGHT_HIGH));
+    let gain = 255.0 / (high - low).max(255.0 / LIGHT_MAX_GAIN);
+    for value in pixels.iter_mut() {
+        *value = (255.0 - (high - *value) * gain).clamp(0.0, 255.0);
+    }
+}
+
+/// Mean of the three channels at each pixel.
+fn grey_levels(pixels: &[f32], plane: usize) -> Vec<f32> {
+    (0..plane)
+        .map(|i| (pixels[i] + pixels[plane + i] + pixels[2 * plane + i]) / 3.0)
+        .collect()
+}
+
+/// Whether a resized crop is dark or faint enough for the light-normalized
+/// model (see `HARD_PAPER`, `HARD_CONTRAST`).
+fn hard_light(pixels: &[f32], width: usize) -> bool {
+    let plane = INPUT_HEIGHT * width;
+    let mut paper = vec![0.0_f32; plane];
+    for c in 0..3 {
+        let closed = paper_brightness(&pixels[c * plane..(c + 1) * plane], width);
+        for (sum, value) in paper.iter_mut().zip(closed) {
+            *sum += value / 3.0;
+        }
+    }
+    paper.sort_by(f32::total_cmp);
+    let mut grey = grey_levels(pixels, plane);
+    grey.sort_by(f32::total_cmp);
+    // Linear interpolation between ranks, as numpy's percentile and median.
+    let at = |sorted: &[f32], share: f32| {
+        let position = share * (sorted.len() - 1) as f32;
+        let low = position.floor() as usize;
+        let high = (low + 1).min(sorted.len() - 1);
+        sorted[low] + (sorted[high] - sorted[low]) * (position - low as f32)
+    };
+    at(&paper, 0.5) < HARD_PAPER || at(&grey, 0.99) - at(&grey, 0.01) < HARD_CONTRAST
+}
+
+/// The paper's brightness under each pixel of one channel: the greyscale
+/// closing (maximum, then minimum) over a LIGHT_WINDOW square clipped to the
+/// image, which removes the pen strokes.
+fn paper_brightness(channel: &[f32], width: usize) -> Vec<f32> {
+    let height = INPUT_HEIGHT;
+    let reach = LIGHT_WINDOW / 2;
+    // Separable maximum or minimum over the window, clipped to the image.
+    let filter = |plane: &[f32], pick: fn(f32, f32) -> f32| -> Vec<f32> {
+        let mut across = vec![0.0_f32; plane.len()];
+        for y in 0..height {
+            for x in 0..width {
+                let (from, to) = (x.saturating_sub(reach), (x + reach).min(width - 1));
+                across[y * width + x] = (from + 1..=to).fold(plane[y * width + from], |m, i| {
+                    pick(m, plane[y * width + i])
+                });
+            }
+        }
+        let mut out = vec![0.0_f32; plane.len()];
+        for y in 0..height {
+            let (from, to) = (y.saturating_sub(reach), (y + reach).min(height - 1));
+            for x in 0..width {
+                out[y * width + x] = (from + 1..=to).fold(across[from * width + x], |m, j| {
+                    pick(m, across[j * width + x])
+                });
+            }
+        }
+        out
+    };
+    filter(&filter(channel, f32::max), f32::min)
 }
 
 /// Which field a crop comes from; it limits the characters decoding may emit.
@@ -271,6 +406,9 @@ pub fn recognition_policy() -> exam_application::recognition_policy::Recognition
 
 pub struct CellRecognizer {
     plan: Arc<TypedRunnableModel>,
+    light: bool,
+    /// A light-normalized model that reads first (see `LIGHT_TRUSTED_FROM`).
+    light_model: Option<Box<CellRecognizer>>,
 }
 
 impl CellRecognizer {
@@ -283,13 +421,42 @@ impl CellRecognizer {
     }
 
     fn from_model(model: InferenceModel) -> Result<Self, RecognitionError> {
+        // A model trained on light-normalized crops says so in its metadata.
+        let light = model
+            .properties
+            .get(LIGHT_METADATA)
+            .and_then(|value| {
+                value
+                    .try_as_plain_ram()
+                    .ok()?
+                    .to_scalar::<String>()
+                    .ok()
+                    .map(|v| v == "true")
+            })
+            .unwrap_or(false);
         // The width stays symbolic, so one optimized plan serves every crop size.
         let width = model.sym("W");
         let plan = model
             .with_input_fact(0, f32::fact(dims!(1, 3, INPUT_HEIGHT, width)).into())?
             .into_optimized()?
             .into_runnable()?;
-        Ok(Self { plan })
+        Ok(Self {
+            plan,
+            light,
+            light_model: None,
+        })
+    }
+
+    /// Reads with `light_model` (a light-normalized model) first and with
+    /// this one where that is unsure (see `LIGHT_TRUSTED_FROM`).
+    pub fn with_light_model(mut self, light_model: CellRecognizer) -> Self {
+        self.light_model = Some(Box::new(light_model));
+        self
+    }
+
+    /// Whether crops are light-normalized before this model reads them.
+    pub fn light(&self) -> bool {
+        self.light
     }
 
     pub fn read(
@@ -297,7 +464,35 @@ impl CellRecognizer {
         image: &RgbImage<'_>,
         kind: CellKind,
     ) -> Result<CellReading, RecognitionError> {
-        let tensor = preprocess(image);
+        let (resized, width) = resize(image);
+        let Some(light_model) = &self.light_model else {
+            return self.run(to_tensor(resized, width, self.light), kind);
+        };
+        let hard = hard_light(&resized, width);
+        if kind == CellKind::StudentNumber {
+            // Eleven digits are seldom all read with high confidence, so
+            // confidence says little about which model read a number right;
+            // on the synthetic sheets the plain model reads clean numbers
+            // better. The light model reads the dark and faint ones.
+            return if hard {
+                light_model.run(to_tensor(resized, width, light_model.light), kind)
+            } else {
+                self.run(to_tensor(resized, width, self.light), kind)
+            };
+        }
+        let light = light_model.run(to_tensor(resized.clone(), width, light_model.light), kind)?;
+        if light.confidence >= LIGHT_TRUSTED_FROM || hard {
+            return Ok(light);
+        }
+        let plain = self.run(to_tensor(resized, width, self.light), kind)?;
+        Ok(if plain.confidence > light.confidence {
+            plain
+        } else {
+            light
+        })
+    }
+
+    fn run(&self, tensor: CellTensor, kind: CellKind) -> Result<CellReading, RecognitionError> {
         let input = Tensor::from_shape(&[1, 3, INPUT_HEIGHT, tensor.width], &tensor.data)?;
         let outputs = self.plan.run(tvec!(input.into()))?;
         let output = &outputs[0];
@@ -309,5 +504,44 @@ impl CellRecognizer {
         }
         let probabilities = output.try_as_plain_ram()?.as_slice::<f32>()?;
         Ok(decode(probabilities, shape[2], kind.allowed()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A resized crop: `paper` everywhere, `ink` in a stroke across the middle.
+    fn crop(paper: f32, ink: f32) -> (Vec<f32>, usize) {
+        let width = 64;
+        let mut pixels = vec![paper; 3 * INPUT_HEIGHT * width];
+        for c in 0..3 {
+            for y in 12..20 {
+                for x in 8..56 {
+                    pixels[(c * INPUT_HEIGHT + y) * width + x] = ink;
+                }
+            }
+        }
+        (pixels, width)
+    }
+
+    #[test]
+    fn dark_and_faint_crops_go_to_the_light_model() {
+        let (clean, width) = crop(235.0, 30.0);
+        assert!(!hard_light(&clean, width));
+        let (dark, width) = crop(90.0, 10.0);
+        assert!(hard_light(&dark, width));
+        let (faint, width) = crop(235.0, 210.0);
+        assert!(hard_light(&faint, width));
+    }
+
+    #[test]
+    fn light_normalization_turns_a_dark_crop_into_ink_on_white() {
+        let (mut dark, width) = crop(90.0, 10.0);
+        normalize_light(&mut dark, width);
+        let plane = INPUT_HEIGHT * width;
+        assert!(dark[..plane].iter().all(|&v| (0.0..=255.0).contains(&v)));
+        assert!(dark[2 * width] > 250.0, "paper becomes white");
+        assert!(dark[16 * width + 30] < 40.0, "ink stays dark");
     }
 }

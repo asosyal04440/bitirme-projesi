@@ -502,6 +502,16 @@ impl OutcomeAllocation {
 
 const FULL_WEIGHT_BASIS_POINTS: u16 = 10_000;
 
+/// True when the whole question counts towards every one of its outcomes.
+fn counts_in_full_for_each(allocations: &[OutcomeAllocation]) -> bool {
+    !allocations.is_empty()
+        && allocations
+            .iter()
+            .all(|allocation| allocation.weight_basis_points == FULL_WEIGHT_BASIS_POINTS)
+}
+
+/// Allocations are either a split of the question that sums to 100%, or the
+/// whole question counted towards each outcome (every weight 100%).
 fn validate_allocations(allocations: &[OutcomeAllocation]) -> Result<(), DomainError> {
     let mut ids = BTreeSet::new();
     let mut total = 0_u32;
@@ -513,7 +523,10 @@ fn validate_allocations(allocations: &[OutcomeAllocation]) -> Result<(), DomainE
         }
         total += u32::from(allocation.weight_basis_points);
     }
-    if !allocations.is_empty() && total != OutcomeAllocation::TOTAL_BASIS_POINTS {
+    if !allocations.is_empty()
+        && total != OutcomeAllocation::TOTAL_BASIS_POINTS
+        && !counts_in_full_for_each(allocations)
+    {
         return Err(DomainError::InvalidOutcomeAllocationTotal {
             total_basis_points: total,
         });
@@ -1024,10 +1037,12 @@ pub enum OutcomeAllocationRule {
     /// Every mapping needs an explicit weight; a missing weight stays unresolved.
     #[default]
     ExplicitWeightsOnly,
-    /// For forms that print only `S1-PÇ2`: a question mapped to exactly one
-    /// outcome, with no weight observed anywhere, carries the full weight.
-    /// Questions with several unweighted outcomes still stay unresolved.
-    SingleOutcomeImpliesFullWeight,
+    /// For forms that print only `S1-PÇ2` or `S3-PÇ1,PÇ2`: when no weight is
+    /// observed for any of a question's outcomes, the question counts in full
+    /// towards each of them (`S3` out of 25 adds 25 possible points to both PÇ1
+    /// and PÇ2). Its score is never split; a printed weight that could not be
+    /// read still stays unresolved.
+    UnweightedOutcomesGetFullWeight,
 }
 
 /// Cross-check between the handwritten total and the question scores.
@@ -1306,9 +1321,13 @@ impl ExamSession {
                 .iter()
                 .filter(|((mapped_question, _), _)| mapped_question == &question_id)
                 .collect();
+            // Only when no weight was seen for any of the question's outcomes:
+            // a weight printed for one of them means the others' are missing.
             let implies_full_weight = self.allocation_rule
-                == OutcomeAllocationRule::SingleOutcomeImpliesFullWeight
-                && mappings.len() == 1;
+                == OutcomeAllocationRule::UnweightedOutcomesGetFullWeight
+                && mappings
+                    .iter()
+                    .all(|(_, mapping)| mapping.has_no_allocation_evidence());
             let mut allocations = Vec::new();
             let mappings_resolved = !mappings.is_empty()
                 && mappings.iter().all(|((_, outcome_id), mapping)| {
@@ -1328,11 +1347,12 @@ impl ExamSession {
                     allocations.push(allocation);
                     true
                 })
-                && allocations
+                && (allocations
                     .iter()
                     .map(|allocation| u32::from(allocation.weight_basis_points))
                     .sum::<u32>()
-                    == OutcomeAllocation::TOTAL_BASIS_POINTS;
+                    == OutcomeAllocation::TOTAL_BASIS_POINTS
+                    || counts_in_full_for_each(&allocations));
 
             let allocations = if mappings_resolved {
                 if let Some(question) = existing_question {
@@ -1389,7 +1409,7 @@ impl ExamSession {
                 }
             });
             let implies_full_weight =
-                self.allocation_rule == OutcomeAllocationRule::SingleOutcomeImpliesFullWeight;
+                self.allocation_rule == OutcomeAllocationRule::UnweightedOutcomesGetFullWeight;
             self.pending_outcome_mappings
                 .retain(|(question_id, outcome_id), mapping| {
                     let Some(question) = exam.questions.get(question_id) else {
@@ -1403,11 +1423,11 @@ impl ExamSession {
                         None => {
                             implies_full_weight
                                 && mapping.has_no_allocation_evidence()
-                                && matches!(
-                                    question.outcome_allocations.as_slice(),
-                                    [only] if only.outcome_id == *outcome_id
-                                        && only.weight_basis_points == FULL_WEIGHT_BASIS_POINTS
-                                )
+                                && counts_in_full_for_each(&question.outcome_allocations)
+                                && question
+                                    .outcome_allocations
+                                    .iter()
+                                    .any(|allocation| allocation.outcome_id == *outcome_id)
                         }
                     };
                     !confirmed

@@ -85,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     checkpoint = torch.load(args.model, weights_only=True, map_location=device)
     model = DigitCRNN(width=checkpoint.get("width", 1.0)).to(device)
     model.load_state_dict(checkpoint["model_state"])
+    model.light = checkpoint.get("light", False)
 
     excluded = {writer(p) for folder in args.exclude_writers_from for p in folder.rglob("*.png")}
     held_out = lambda p: int(hashlib.sha1(writer(p).encode()).hexdigest(), 16) % 2 == 1  # noqa: E731

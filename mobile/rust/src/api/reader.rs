@@ -155,12 +155,15 @@ fn percent(earned: ScoreValue, possible: ScoreValue) -> f64 {
 }
 
 impl ExamReader {
-    /// Builds a reader for one exam. `template_*` and `model_onnx` come from
-    /// the app's assets, `exam_docx` from the instructor.
+    /// Builds a reader for one exam. `template_*`, `model_onnx` and
+    /// `light_model_onnx` (the light-normalized model that reads first; empty
+    /// for none) come from the app's assets,
+    /// `exam_docx` from the instructor.
     pub fn new(
         template_json: String,
         template_png: Vec<u8>,
         model_onnx: Vec<u8>,
+        light_model_onnx: Vec<u8>,
         exam_docx: Vec<u8>,
         maximum_scores: Vec<MaximumScore>,
         roster: Vec<RosterStudent>,
@@ -170,6 +173,7 @@ impl ExamReader {
             template_json,
             template_png,
             model_onnx,
+            light_model_onnx,
             imported,
             maximum_scores,
             roster,
@@ -182,6 +186,7 @@ impl ExamReader {
         template_json: String,
         template_png: Vec<u8>,
         model_onnx: Vec<u8>,
+        light_model_onnx: Vec<u8>,
         definition: crate::api::definition::ExamDefinition,
         maximum_scores: Vec<MaximumScore>,
         roster: Vec<RosterStudent>,
@@ -191,6 +196,7 @@ impl ExamReader {
             template_json,
             template_png,
             model_onnx,
+            light_model_onnx,
             imported,
             maximum_scores,
             roster,
@@ -201,6 +207,7 @@ impl ExamReader {
         template_json: String,
         template_png: Vec<u8>,
         model_onnx: Vec<u8>,
+        light_model_onnx: Vec<u8>,
         mut imported: ImportedExam,
         maximum_scores: Vec<MaximumScore>,
         roster: Vec<RosterStudent>,
@@ -237,12 +244,17 @@ impl ExamReader {
             .map_err(|e| anyhow!("{e}"))?;
         let template =
             SheetTemplate::from_bytes(&template_json, &template_png).map_err(|e| anyhow!("{e}"))?;
-        let recognizer = CellRecognizer::from_bytes(&model_onnx).map_err(|e| anyhow!("{e}"))?;
+        let mut recognizer = CellRecognizer::from_bytes(&model_onnx).map_err(|e| anyhow!("{e}"))?;
+        if !light_model_onnx.is_empty() {
+            recognizer = recognizer.with_light_model(
+                CellRecognizer::from_bytes(&light_model_onnx).map_err(|e| anyhow!("{e}"))?,
+            );
+        }
         let analyzer = TemplateSheetAnalyzer::for_imported_exam(
             template,
             recognizer,
             &readable,
-            ModelVersion::new("digit-crnn-v4", "4").map_err(|e| anyhow!("{e}"))?,
+            ModelVersion::new(MODEL_NAME, MODEL_REVISION).map_err(|e| anyhow!("{e}"))?,
         )
         .map_err(|e| anyhow!("{e}"))?;
         let roster = if roster.is_empty() {
@@ -324,7 +336,7 @@ impl ExamReader {
         };
         Ok(Some(Diagnostic {
             image_png: png(&crate::diagnostics::annotated(seen))?,
-            report: crate::diagnostics::report(seen, "digit-crnn-v4"),
+            report: crate::diagnostics::report(seen, MODEL_NAME),
         }))
     }
 
@@ -529,7 +541,7 @@ impl ExamReader {
             .map_err(|_| anyhow!("session store is poisoned"))?;
         let mut session = ExamSession::new(&sheet_id, Some(1))
             .map_err(|e| anyhow!("{e}"))?
-            .with_allocation_rule(OutcomeAllocationRule::SingleOutcomeImpliesFullWeight);
+            .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight);
         session
             .merge_exam_discoveries(self.exam.clone())
             .map_err(|e| anyhow!("{e}"))?;
@@ -688,6 +700,10 @@ pub struct ReportSheet {
 /// Maximum used for a question until the instructor enters its own; high
 /// enough not to refuse any score written on a sheet.
 const STAND_IN_MAXIMUM: &str = "100";
+/// The recognizer models the app ships: the light-normalized digit-crnn-v5b
+/// reads every cell, digit-crnn-v4 the clean ones v5b is unsure of.
+const MODEL_NAME: &str = "digit-crnn-v4+v5b";
+const MODEL_REVISION: &str = "5";
 
 pub(crate) const NUMBER_FIELD: &str = "Numara";
 pub(crate) const TOTAL_FIELD: &str = "Not";
@@ -753,6 +769,7 @@ mod tests {
             String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
+            read("models/digit-crnn-v5b.onnx"),
             read("tools/synthetic/templates/inonu-final-a.docx"),
             vec![
                 MaximumScore {
@@ -797,6 +814,7 @@ mod tests {
             String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
+            read("models/digit-crnn-v5b.onnx"),
             read("tools/synthetic/templates/inonu-final-a.docx"),
             vec![
                 MaximumScore {
@@ -942,12 +960,75 @@ mod tests {
     }
 
     #[test]
+    fn a_question_with_several_outcomes_counts_in_full_towards_each() {
+        let read = |p: &str| std::fs::read(repo(p)).unwrap();
+        let imported =
+            ImportedExam::from_docx(&read("tools/synthetic/templates/inonu-final-a.docx")).unwrap();
+        let mut definition = crate::api::definition::ExamDefinition::from_imported(&imported);
+        // The sample prints (S3)-PÇ3; this exam relates S3 to PÇ1 and PÇ3.
+        let s3 = definition
+            .questions
+            .iter_mut()
+            .find(|q| q.printed_id == "S3")
+            .unwrap();
+        s3.outcomes = vec!["PÇ1".into(), "PÇ3".into()];
+        let reader = ExamReader::from_definition(
+            String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
+            read("tools/synthetic/templates/inonu-final-a.png"),
+            read("models/digit-crnn-v4.onnx"),
+            read("models/digit-crnn-v5b.onnx"),
+            definition,
+            ["S3", "S4"]
+                .map(|q| MaximumScore {
+                    question: q.into(),
+                    value: "25".into(),
+                })
+                .into(),
+            vec![RosterStudent {
+                number: "04451095728".into(),
+                name: "Zeynep Demir".into(),
+            }],
+        )
+        .unwrap();
+        let photo =
+            read("crates/exam_infrastructure/tests/fixtures/sheets/images/syn-900-00001.jpg");
+        let first = reader.process_photo("s".into(), photo).unwrap();
+        let truth = [
+            ("Numara", "04451095728"),
+            ("S1", "13"),
+            ("S2", "23"),
+            ("S3", "23"),
+            ("S4", "11"),
+            ("Not", "70"),
+        ];
+        let result = reader
+            .confirm_sheet("s".into(), confirmed(&first, &truth))
+            .unwrap();
+        assert!(
+            result.issues.is_empty(),
+            "{:?}",
+            result.issues.iter().map(|i| &i.reason).collect::<Vec<_>>()
+        );
+        assert!(!result.requires_review);
+        let outcome = |id: &str| {
+            let o = result.outcomes.iter().find(|o| o.id == id).unwrap();
+            assert!(o.complete, "{id}");
+            (o.earned.clone(), o.possible.clone())
+        };
+        // PÇ1: S2 (23/30) and all of S3 (23/25); PÇ3: all of S3 as well.
+        assert_eq!(outcome("PÇ1"), ("46".into(), "55".into()));
+        assert_eq!(outcome("PÇ3"), ("23".into(), "25".into()));
+        assert_eq!(outcome("PÇ2"), ("24".into(), "45".into()));
+    }
+
+    #[test]
     fn an_exam_with_missing_points_is_read_and_still_asks_for_them() {
         let read = |p: &str| std::fs::read(repo(p)).unwrap();
         let reader = ExamReader::new(
             String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
+            read("models/digit-crnn-v5b.onnx"),
             read("tools/synthetic/templates/inonu-final-a.docx"),
             Vec::new(),
             Vec::new(),

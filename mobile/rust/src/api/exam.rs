@@ -43,7 +43,7 @@ pub(crate) fn warning_text(warning: &ImportWarning) -> String {
             )
         }
         ImportWarning::UnweightedOutcomes(id) => {
-            format!("S{id} birden fazla PÇ ile ilişkili; puan dağılımını belirtin.")
+            format!("S{id} birden fazla PÇ ile ilişkili; puanı her birine tam olarak işlenir.")
         }
         ImportWarning::QuestionNotInTable(id) => {
             format!("S{id} metinde var ama Soru-PÇ tablosunda yok.")

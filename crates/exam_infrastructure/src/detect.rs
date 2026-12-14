@@ -970,7 +970,7 @@ pub struct MappingLabel {
     pub outcomes: Vec<u32>,
 }
 
-/// `(S1)-PÇ2` → question 1, PÇ 2; several PÇ (`(S3)-PÇ1,PÇ4`) are kept;
+/// `(S1)-PÇ2` → question 1, PÇ 2; several PÇ (`(S3)-PÇ1,PÇ4`, `(S3)-PÇ1,4`) are kept;
 /// `(S3,S4)-PÇ3` → questions 3 and 4, PÇ 3.
 pub fn parse_mapping(text: &str) -> Vec<MappingLabel> {
     let folded: Vec<char> = fold(text).chars().filter(|c| !c.is_whitespace()).collect();
@@ -994,6 +994,22 @@ pub fn parse_mapping(text: &str) -> Vec<MappingLabel> {
                 current.outcomes.push(outcome);
             }
             i += 2 + number.chars().count();
+            // `PÇ1,2`: further PÇ written as bare numbers after a separator.
+            while matches!(folded.get(i), Some(',' | '/' | ';' | '+'))
+                && folded.get(i + 1).is_some_and(char::is_ascii_digit)
+            {
+                let number: String = folded[i + 1..]
+                    .iter()
+                    .copied()
+                    .take_while(char::is_ascii_digit)
+                    .collect();
+                if let Some(outcome) = digits(&number) {
+                    if !current.outcomes.contains(&outcome) {
+                        current.outcomes.push(outcome);
+                    }
+                }
+                i += 1 + number.len();
+            }
             continue;
         }
         if folded[i] == 'S' {
@@ -1127,6 +1143,9 @@ mod tests {
         assert_eq!(labels("(S2)-PC1"), [(vec![2], vec![1])]);
         assert_eq!(labels("(S10)-PÇ11"), [(vec![10], vec![11])]);
         assert_eq!(labels("(S3)-PÇ1,PÇ4"), [(vec![3], vec![1, 4])]);
+        assert_eq!(labels("(S3)-PÇ1,4"), [(vec![3], vec![1, 4])]);
+        assert_eq!(labels("(S3)-PC1, PC2,PC5"), [(vec![3], vec![1, 2, 5])]);
+        assert_eq!(labels("PÇ1,PÇ2 (S3)"), [(vec![3], vec![1, 2])]);
         // `PÇ5` is often read as `PCS`; a bracket may be lost.
         assert_eq!(labels("(S5)-PCS"), [(vec![5], vec![5])]);
         assert_eq!(labels("(S4-PC4"), [(vec![4], vec![4])]);

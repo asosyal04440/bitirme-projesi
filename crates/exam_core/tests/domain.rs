@@ -560,10 +560,10 @@ fn unweighted_single_outcome_mapping_needs_the_explicit_form_rule() {
 }
 
 #[test]
-fn single_outcome_rule_gives_full_weight_and_aggregates_outcomes() {
+fn full_weight_rule_gives_full_weight_and_aggregates_outcomes() {
     let mut session = ExamSession::new("session-1", Some(1))
         .unwrap()
-        .with_allocation_rule(OutcomeAllocationRule::SingleOutcomeImpliesFullWeight);
+        .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight);
     discover_form_table(&mut session);
     session.reconcile_pending_discoveries().unwrap();
 
@@ -600,10 +600,10 @@ fn single_outcome_rule_gives_full_weight_and_aggregates_outcomes() {
 }
 
 #[test]
-fn single_outcome_rule_never_splits_or_overrides_observed_weights() {
+fn full_weight_rule_never_splits_or_overrides_observed_weights() {
     let mut session = ExamSession::new("session-1", Some(1))
         .unwrap()
-        .with_allocation_rule(OutcomeAllocationRule::SingleOutcomeImpliesFullWeight);
+        .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight);
     for id in ["1", "2"] {
         session.add_pending_question_definition(PendingQuestionDefinition::new(
             question(id),
@@ -618,7 +618,8 @@ fn single_outcome_rule_never_splits_or_overrides_observed_weights() {
             None,
         ));
     }
-    // Question 1 maps to two outcomes without weights: no equal split.
+    // Question 1 maps to two outcomes without weights: it counts in full
+    // towards both, never an equal split.
     for id in ["PÇ1", "PÇ2"] {
         session.add_pending_outcome_mapping(PendingOutcomeMapping::new(
             question("1"),
@@ -635,14 +636,86 @@ fn single_outcome_rule_never_splits_or_overrides_observed_weights() {
     session.reconcile_pending_discoveries().unwrap();
 
     let exam = session.exam().unwrap();
-    assert!(exam.questions[&question("1")]
-        .outcome_allocations
-        .is_empty());
+    assert_eq!(
+        exam.questions[&question("1")].outcome_allocations,
+        vec![
+            OutcomeAllocation::new(outcome("PÇ1"), 10_000).unwrap(),
+            OutcomeAllocation::new(outcome("PÇ2"), 10_000).unwrap(),
+        ]
+    );
     assert!(exam.questions[&question("2")]
         .outcome_allocations
         .is_empty());
-    assert_eq!(session.pending_outcome_mappings().len(), 3);
+    // Only the unreadable weight is left for the instructor.
+    assert_eq!(session.pending_outcome_mappings().len(), 1);
     assert!(session.needs_review());
+}
+
+#[test]
+fn a_question_with_several_outcomes_counts_in_full_towards_each() {
+    let mut session = ExamSession::new("session-1", Some(1))
+        .unwrap()
+        .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight);
+    for (id, maximum) in [("S1", "20"), ("S3", "25")] {
+        session.add_pending_question_definition(PendingQuestionDefinition::new(
+            question(id),
+            Some(points(maximum)),
+            None,
+        ));
+    }
+    for id in ["PÇ1", "PÇ2"] {
+        session.add_pending_learning_outcome(PendingLearningOutcomeDefinition::new(
+            outcome(id),
+            None,
+            None,
+        ));
+    }
+    // (S1)-PÇ1 and (S3)-PÇ1,PÇ2.
+    for (q, o) in [("S1", "PÇ1"), ("S3", "PÇ1"), ("S3", "PÇ2")] {
+        session.add_pending_outcome_mapping(PendingOutcomeMapping::new(
+            question(q),
+            outcome(o),
+            None,
+            None,
+        ));
+    }
+    session.reconcile_pending_discoveries().unwrap();
+    assert_eq!(session.pending_discovery_count(), 0);
+
+    let bounds = BoundingBox::new(0.1, 0.1, 0.2, 0.2).unwrap();
+    let score = |id: &str, value: &str, maximum: &str| QuestionResult {
+        question_id: question(id),
+        score: Score::new(points(value), points(maximum)).unwrap(),
+        confidence: Confidence::new(0.9).unwrap(),
+        source_region: SourceRegion::new(0, bounds),
+    };
+    session
+        .checkpoint_page(ExamPage::new(
+            PageMetadata::new(0, Some(0), Some(1)),
+            vec![score("S1", "10", "20"), score("S3", "20", "25")],
+        ))
+        .unwrap();
+    let outcomes = session.aggregate_learning_outcomes().unwrap();
+    assert_eq!(outcomes[&outcome("PÇ1")].earned_score, points("30"));
+    assert_eq!(outcomes[&outcome("PÇ1")].possible_score, points("45"));
+    assert_eq!(outcomes[&outcome("PÇ2")].earned_score, points("20"));
+    assert_eq!(outcomes[&outcome("PÇ2")].possible_score, points("25"));
+}
+
+#[test]
+fn a_question_counted_in_full_for_each_outcome_is_valid_but_partial_sums_are_not() {
+    let full = |id: &str| OutcomeAllocation::new(outcome(id), 10_000).unwrap();
+    assert!(Question::new(question("S3"), points("25"), [full("PÇ1"), full("PÇ2")]).is_ok());
+    let mixed = [
+        full("PÇ1"),
+        OutcomeAllocation::new(outcome("PÇ2"), 5_000).unwrap(),
+    ];
+    assert_eq!(
+        Question::new(question("S3"), points("25"), mixed),
+        Err(DomainError::InvalidOutcomeAllocationTotal {
+            total_basis_points: 15_000
+        })
+    );
 }
 
 fn declared_total(page_index: u32, value: &str) -> DeclaredTotal {

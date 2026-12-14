@@ -61,6 +61,7 @@ fn live_eval() {
         String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
         read("tools/synthetic/templates/inonu-final-a.png"),
         read("models/digit-crnn-v4.onnx"),
+        read("models/digit-crnn-v5b.onnx"),
         read("tools/synthetic/templates/inonu-final-a.docx"),
         ["S3", "S4"]
             .map(|q| MaximumScore {
@@ -289,6 +290,7 @@ fn live_replay() {
         String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
         read("tools/synthetic/templates/inonu-final-a.png"),
         read("models/digit-crnn-v4.onnx"),
+        read("models/digit-crnn-v5b.onnx"),
         definition_from_json(&definition),
         Vec::new(),
         Vec::new(),
@@ -311,6 +313,7 @@ fn a_test_recording_replays_against_the_checked_values() {
         String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
         read("tools/synthetic/templates/inonu-final-a.png"),
         read("models/digit-crnn-v4.onnx"),
+        read("models/digit-crnn-v5b.onnx"),
         read("tools/synthetic/templates/inonu-final-a.docx"),
         Vec::new(),
         Vec::new(),

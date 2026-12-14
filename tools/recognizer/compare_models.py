@@ -37,7 +37,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from model import ALPHABET, decode, preprocess  # noqa: E402
+from model import ALPHABET, decode, onnx_light, preprocess  # noqa: E402
 from train import character_errors  # noqa: E402
 
 DIGITS = "0123456789"
@@ -64,16 +64,19 @@ def read_rgb(path: Path) -> np.ndarray:
 
 
 class Ours:
-    name = "digit-crnn-v4 (bizim)"
+    # The model `--ours-model` names; the shipped one by default.
+    model_name = "digit-crnn-v4"
 
     def __init__(self, root: Path) -> None:
         import onnxruntime as ort
 
-        self.path = root / "models" / "digit-crnn-v4.onnx"
+        self.name = f"{self.model_name} (bizim)"
+        self.path = root / "models" / f"{self.model_name}.onnx"
         self.session = ort.InferenceSession(str(self.path), providers=["CPUExecutionProvider"])
+        self.light = onnx_light(self.session)
 
     def read(self, rgb: np.ndarray) -> tuple[str, float]:
-        tensor = preprocess(rgb)[None]
+        tensor = preprocess(rgb, self.light)[None]
         probabilities = self.session.run(None, {"image": tensor})[0][0]
         return decode(probabilities, DIGITS)
 
@@ -188,10 +191,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exclude-writers-from", type=Path, nargs="*", default=[])
     parser.add_argument("--models", nargs="+", default=list(MODELS), choices=list(MODELS))
     parser.add_argument("--limit", type=int, help="evaluate an evenly spread subset")
+    parser.add_argument("--ours-model", default=Ours.model_name, help="our model's name in models/")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
 
     root = Path(__file__).resolve().parents[2]
+    Ours.model_name = args.ours_model
     excluded = {writer(p) for folder in args.exclude_writers_from for p in folder.rglob("*.png")}
     items = samples(args.cvl, excluded, args.limit)
     print(f"{len(items)} strings by {len({writer(p) for p, _ in items})} unseen writers", flush=True)

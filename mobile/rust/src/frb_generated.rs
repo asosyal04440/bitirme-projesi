@@ -233,6 +233,7 @@ fn wire__crate__api__reader__ExamReader_from_definition_impl(
             let api_template_json = <String>::sse_decode(&mut deserializer);
             let api_template_png = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_light_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_definition =
                 <crate::api::definition::ExamDefinition>::sse_decode(&mut deserializer);
             let api_maximum_scores =
@@ -247,6 +248,7 @@ fn wire__crate__api__reader__ExamReader_from_definition_impl(
                             api_template_json,
                             api_template_png,
                             api_model_onnx,
+                            api_light_model_onnx,
                             api_definition,
                             api_maximum_scores,
                             api_roster,
@@ -335,6 +337,7 @@ fn wire__crate__api__reader__ExamReader_new_impl(
             let api_template_json = <String>::sse_decode(&mut deserializer);
             let api_template_png = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_light_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_exam_docx = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_maximum_scores =
                 <Vec<crate::api::reader::MaximumScore>>::sse_decode(&mut deserializer);
@@ -348,6 +351,7 @@ fn wire__crate__api__reader__ExamReader_new_impl(
                             api_template_json,
                             api_template_png,
                             api_model_onnx,
+                            api_light_model_onnx,
                             api_exam_docx,
                             api_maximum_scores,
                             api_roster,

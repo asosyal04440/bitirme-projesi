@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! exam-cli evaluate --template tools/synthetic/templates/inonu-final-a.json \
-//!     --model models/digit-crnn-v4.onnx --max-scores S1=20,S2=30,S3=25,S4=25 \
+//!     --model models/digit-crnn-v4.onnx [--light-model models/digit-crnn-v5b.onnx] --max-scores S1=20,S2=30,S3=25,S4=25 \
 //!     --roster-from-labels --out data/synthetic/e2e/report data/synthetic/e2e/shard-*
 //! ```
 
@@ -39,6 +39,8 @@ const USAGE: &str = "usage:
 struct Options {
     template: Option<PathBuf>,
     model: Option<PathBuf>,
+    /// A light-normalized model that reads first (`CellRecognizer::with_light_model`).
+    light_model: Option<PathBuf>,
     exam: Option<PathBuf>,
     /// Maximum scores for the questions; with `--exam`, only the missing ones.
     max_scores: BTreeMap<QuestionId, ScoreValue>,
@@ -51,6 +53,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
     let mut options = Options {
         template: None,
         model: None,
+        light_model: None,
         exam: None,
         max_scores: BTreeMap::new(),
         roster_from_labels: false,
@@ -63,6 +66,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         match arg.as_str() {
             "--template" => options.template = Some(PathBuf::from(value()?)),
             "--model" => options.model = Some(PathBuf::from(value()?)),
+            "--light-model" => options.light_model = Some(PathBuf::from(value()?)),
             "--exam" => options.exam = Some(PathBuf::from(value()?)),
             "--out" => options.out = Some(PathBuf::from(value()?)),
             "--max-scores" => {
@@ -292,7 +296,12 @@ fn evaluate(options: Options) -> Result<(), String> {
 
     let model_bytes =
         std::fs::read(model_path).map_err(|e| format!("{}: {e}", model_path.display()))?;
-    let recognizer = CellRecognizer::from_bytes(&model_bytes).map_err(|e| e.to_string())?;
+    let mut recognizer = CellRecognizer::from_bytes(&model_bytes).map_err(|e| e.to_string())?;
+    if let Some(path) = &options.light_model {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        recognizer = recognizer
+            .with_light_model(CellRecognizer::from_bytes(&bytes).map_err(|e| e.to_string())?);
+    }
     let template = SheetTemplate::load(template_path).map_err(|e| e.to_string())?;
     let model_name = model_path
         .file_stem()
@@ -339,7 +348,7 @@ fn evaluate(options: Options) -> Result<(), String> {
         repository.insert(
             ExamSession::new(sample_id, Some(1))
                 .map_err(|e| e.to_string())?
-                .with_allocation_rule(OutcomeAllocationRule::SingleOutcomeImpliesFullWeight),
+                .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight),
         );
         let precomputed = Precomputed(extraction.clone());
         let instrumentation = NoopInstrumentation;

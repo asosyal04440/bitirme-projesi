@@ -102,6 +102,7 @@ abstract class RustLibApi extends BaseApi {
     required String templateJson,
     required List<int> templatePng,
     required List<int> modelOnnx,
+    required List<int> lightModelOnnx,
     required ExamDefinition definition,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -115,6 +116,7 @@ abstract class RustLibApi extends BaseApi {
     required String templateJson,
     required List<int> templatePng,
     required List<int> modelOnnx,
+    required List<int> lightModelOnnx,
     required List<int> examDocx,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -306,6 +308,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String templateJson,
     required List<int> templatePng,
     required List<int> modelOnnx,
+    required List<int> lightModelOnnx,
     required ExamDefinition definition,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -317,6 +320,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(templateJson, serializer);
           sse_encode_list_prim_u_8_loose(templatePng, serializer);
           sse_encode_list_prim_u_8_loose(modelOnnx, serializer);
+          sse_encode_list_prim_u_8_loose(lightModelOnnx, serializer);
           sse_encode_box_autoadd_exam_definition(definition, serializer);
           sse_encode_list_maximum_score(maximumScores, serializer);
           sse_encode_list_roster_student(roster, serializer);
@@ -337,6 +341,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           templateJson,
           templatePng,
           modelOnnx,
+          lightModelOnnx,
           definition,
           maximumScores,
           roster,
@@ -353,6 +358,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "templateJson",
           "templatePng",
           "modelOnnx",
+          "lightModelOnnx",
           "definition",
           "maximumScores",
           "roster",
@@ -400,6 +406,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String templateJson,
     required List<int> templatePng,
     required List<int> modelOnnx,
+    required List<int> lightModelOnnx,
     required List<int> examDocx,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -411,6 +418,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(templateJson, serializer);
           sse_encode_list_prim_u_8_loose(templatePng, serializer);
           sse_encode_list_prim_u_8_loose(modelOnnx, serializer);
+          sse_encode_list_prim_u_8_loose(lightModelOnnx, serializer);
           sse_encode_list_prim_u_8_loose(examDocx, serializer);
           sse_encode_list_maximum_score(maximumScores, serializer);
           sse_encode_list_roster_student(roster, serializer);
@@ -431,6 +439,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           templateJson,
           templatePng,
           modelOnnx,
+          lightModelOnnx,
           examDocx,
           maximumScores,
           roster,
@@ -447,6 +456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "templateJson",
           "templatePng",
           "modelOnnx",
+          "lightModelOnnx",
           "examDocx",
           "maximumScores",
           "roster",

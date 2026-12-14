@@ -529,6 +529,7 @@ mod tests {
             String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
+            read("models/digit-crnn-v5b.onnx"),
             read("tools/synthetic/templates/inonu-final-a.docx"),
             ["S3", "S4"]
                 .map(|q| MaximumScore {

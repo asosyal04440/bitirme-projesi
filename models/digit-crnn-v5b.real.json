@@ -1,0 +1,70 @@
+{
+  "model": "digit-crnn-v5b.pt",
+  "corpus": "CVL Digit Strings eval (real handwriting)",
+  "count": 4687,
+  "writers": 181,
+  "excluded_writers": 127,
+  "exact_match": 0.8321,
+  "character_error_rate": 0.0319,
+  "exact_match_by_length": {
+    "5": 0.8731,
+    "6": 0.8305,
+    "7": 0.8183
+  },
+  "confidence": [
+    {
+      "threshold": 0.5,
+      "coverage": 0.9695,
+      "accepted_exact_match": 0.8471,
+      "accepted_errors": 695
+    },
+    {
+      "threshold": 0.6,
+      "coverage": 0.9281,
+      "accepted_exact_match": 0.863,
+      "accepted_errors": 596
+    },
+    {
+      "threshold": 0.7,
+      "coverage": 0.8844,
+      "accepted_exact_match": 0.8801,
+      "accepted_errors": 497
+    },
+    {
+      "threshold": 0.8,
+      "coverage": 0.8344,
+      "accepted_exact_match": 0.8995,
+      "accepted_errors": 393
+    },
+    {
+      "threshold": 0.85,
+      "coverage": 0.799,
+      "accepted_exact_match": 0.91,
+      "accepted_errors": 337
+    },
+    {
+      "threshold": 0.9,
+      "coverage": 0.7506,
+      "accepted_exact_match": 0.9224,
+      "accepted_errors": 273
+    },
+    {
+      "threshold": 0.95,
+      "coverage": 0.6751,
+      "accepted_exact_match": 0.9352,
+      "accepted_errors": 205
+    },
+    {
+      "threshold": 0.98,
+      "coverage": 0.5726,
+      "accepted_exact_match": 0.9471,
+      "accepted_errors": 142
+    },
+    {
+      "threshold": 0.99,
+      "coverage": 0.5069,
+      "accepted_exact_match": 0.9562,
+      "accepted_errors": 104
+    }
+  ]
+}

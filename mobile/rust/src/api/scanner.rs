@@ -292,6 +292,7 @@ mod tests {
             template_json.clone(),
             template_png.clone(),
             read("models/digit-crnn-v4.onnx"),
+            read("models/digit-crnn-v5b.onnx"),
             definition.clone(),
             Vec::new(),
             Vec::new(),
@@ -323,6 +324,7 @@ mod tests {
             template_json,
             template_png,
             read("models/digit-crnn-v4.onnx"),
+            read("models/digit-crnn-v5b.onnx"),
             definition,
             [("S1", "20"), ("S2", "30"), ("S3", "25"), ("S4", "25")]
                 .map(|(q, v)| MaximumScore {

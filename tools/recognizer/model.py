@@ -6,7 +6,9 @@ re-implements (`exam_infrastructure::recognition`); change them together.
 - Input: an RGB crop of one field (score cell, `Not:` total or student number).
 - Preprocess: bilinear resize (pixel-centre aligned, edge-clamped) to
   INPUT_HEIGHT, width scaled by the same factor (rounded half up) and clamped to
-  [MIN_WIDTH, MAX_WIDTH]; pad on the right with white to a multiple of
+  [MIN_WIDTH, MAX_WIDTH]; for models trained with it, `normalize_light`
+  (paper brightness divided out, then the ink stretched to full contrast);
+  pad on the right with white to a multiple of
   WIDTH_MULTIPLE; scale to [-1, 1]; NCHW float32.
 - Output: per-frame class probabilities, shape (batch, time, classes);
   class 0 is the CTC blank, then ALPHABET.
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import math
 
+import cv2
 import numpy as np
 import torch
 from torch import nn
@@ -35,6 +38,15 @@ INPUT_HEIGHT = 32
 MIN_WIDTH = 16
 MAX_WIDTH = 512
 WIDTH_MULTIPLE = 4
+# Side of the square window the paper's brightness is estimated over, in
+# pixels of the INPUT_HEIGHT-high image: wider than a pen stroke, narrower
+# than a shadow's extent.
+LIGHT_WINDOW = 9
+# Ink darker than this share of the darkest-to-paper range is stretched to it.
+LIGHT_LOW, LIGHT_HIGH = 0.01, 0.99
+# The stretch never multiplies contrast by more than this (noise on blank paper
+# would otherwise become strokes).
+LIGHT_MAX_GAIN = 8.0
 
 
 def label_text(written: str, corrected: bool) -> str:
@@ -68,10 +80,44 @@ def target_width(src_h: int, src_w: int) -> int:
     return int(min(MAX_WIDTH, max(MIN_WIDTH, scaled)))
 
 
-def preprocess(rgb: np.ndarray) -> np.ndarray:
-    """uint8 HxWx3 RGB crop -> float32 3 x INPUT_HEIGHT x W tensor in [-1, 1]."""
+def normalize_light(image: np.ndarray) -> np.ndarray:
+    """float32 HxWx3 in [0, 255], lit evenly: dark exposure, a shadow over part
+    of the cell and a pale pen all come out as dark ink on white paper.
+
+    The paper's brightness at each pixel is the greyscale closing (maximum,
+    then minimum, over a LIGHT_WINDOW square clipped to the image) of each
+    channel: it fills in the ink and keeps a shadow's edge where it is. The
+    image is divided by it, then stretched about the paper: the LIGHT_HIGH-th
+    grey (channel mean) stays white and the LIGHT_LOW-th darkest becomes
+    black, at most LIGHT_MAX_GAIN times (a blank cell stays blank). Percentiles are the sorted value at
+    floor(share * (count - 1))."""
+    kernel = np.ones((LIGHT_WINDOW, LIGHT_WINDOW), np.uint8)
+    paper = cv2.erode(cv2.dilate(image, kernel), kernel)  # outside the image is ignored
+    even = np.minimum(image / np.maximum(paper, 1.0) * 255.0, 255.0)
+    grey = np.sort(even.mean(axis=2), axis=None)
+    low = grey[int(math.floor(LIGHT_LOW * (grey.size - 1)))]
+    high = grey[int(math.floor(LIGHT_HIGH * (grey.size - 1)))]
+    gain = 255.0 / max(high - low, 255.0 / LIGHT_MAX_GAIN)
+    return np.clip(255.0 - (high - even) * gain, 0.0, 255.0).astype(np.float32)
+
+
+LIGHT_METADATA = "light_normalized"
+
+
+def onnx_light(session) -> bool:
+    """Whether an exported model (an onnxruntime session) reads light-normalized
+    input: `export_onnx` writes it into the ONNX metadata, which the Rust
+    runtime also reads."""
+    return session.get_modelmeta().custom_metadata_map.get(LIGHT_METADATA) == "true"
+
+
+def preprocess(rgb: np.ndarray, light: bool = False) -> np.ndarray:
+    """uint8 HxWx3 RGB crop -> float32 3 x INPUT_HEIGHT x W tensor in [-1, 1].
+    `light`: even out the lighting (`normalize_light`), for models trained so."""
     width = target_width(*rgb.shape[:2])
     resized = resize_bilinear(rgb, INPUT_HEIGHT, width)
+    if light:
+        resized = normalize_light(resized)
     padded_width = -(-width // WIDTH_MULTIPLE) * WIDTH_MULTIPLE
     if padded_width > width:
         resized = np.pad(resized, ((0, 0), (0, padded_width - width), (0, 0)), constant_values=255.0)

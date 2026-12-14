@@ -36,6 +36,7 @@ from model import (  # noqa: E402
     FIELD_ALPHABETS,
     DigitCRNN,
     ExportedRecognizer,
+    LIGHT_METADATA,
     decode,
     encode,
     label_text,
@@ -120,6 +121,56 @@ def augment(rgb: np.ndarray, rng: random.Random) -> np.ndarray:
     return np.clip(image, 0, 255).astype(np.uint8)
 
 
+def robust_augment(rgb: np.ndarray, rng: random.Random) -> np.ndarray:
+    """What a hand-held phone does to a cell beyond `augment`: dark or washed-out
+    exposure, a shadow over part of the cell, a turned cell, focus blur, sensor
+    noise, a sheet far from the camera, a shaking hand. Each at a random
+    strength up to well past what a usable photo shows. JPEG is deliberately
+    left out: `robustness.py` measures it as a corruption the model was not
+    trained on."""
+    np_rng = np.random.default_rng(rng.getrandbits(32))
+    image = rgb
+    h, w = image.shape[:2]
+    if rng.random() < 0.3:  # turned, the whole string kept in view
+        angle = rng.uniform(3, 11) * rng.choice((-1, 1))
+        matrix = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+        cos, sin = abs(matrix[0, 0]), abs(matrix[0, 1])
+        nw, nh = int(h * sin + w * cos), int(h * cos + w * sin)
+        matrix[0, 2] += nw / 2 - w / 2
+        matrix[1, 2] += nh / 2 - h / 2
+        image = cv2.warpAffine(image, matrix, (nw, nh), borderMode=cv2.BORDER_REPLICATE)
+        h, w = image.shape[:2]
+    if rng.random() < 0.25:  # out of focus
+        image = cv2.GaussianBlur(image, (0, 0), h * rng.uniform(0.02, 0.09))
+    if rng.random() < 0.2:  # a shaking hand: blur along one direction
+        length = max(3, round(h * rng.uniform(0.08, 0.35)))
+        kernel = np.zeros((length, length), np.float32)
+        kernel[length // 2, :] = 1.0
+        centre = (length / 2 - 0.5, length / 2 - 0.5)
+        kernel = cv2.warpAffine(kernel, cv2.getRotationMatrix2D(centre, rng.uniform(0, 180), 1.0), (length, length))
+        image = cv2.filter2D(image, -1, kernel / max(float(kernel.sum()), 1e-6), borderType=cv2.BORDER_REPLICATE)
+    if rng.random() < 0.2:  # far away: few pixels per digit
+        height = rng.randint(10, 24)
+        if h > height:
+            small = cv2.resize(image, (max(1, round(w * height / h)), height), interpolation=cv2.INTER_AREA)
+            image = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+    out = image.astype(np.float32)
+    if rng.random() < 0.25:  # pale pen or overexposed: ink close to the paper
+        out = 255 - (255 - out) * rng.uniform(0.12, 0.6)
+    if rng.random() < 0.35:  # a shadow over part of the cell, hard or soft edged
+        angle = rng.uniform(0, 2 * np.pi)
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        side = (xs - w / 2) * np.cos(angle) + (ys - h / 2) * np.sin(angle)
+        mask = (side > rng.uniform(-0.35, 0.35) * max(h, w)).astype(np.float32)
+        mask = cv2.GaussianBlur(mask, (0, 0), max(0.5, h * rng.choice((0.02, 0.1, 0.4))))
+        out *= 1.0 - (1.0 - rng.uniform(0.2, 0.7)) * mask[..., None]
+    if rng.random() < 0.3:  # dark exposure
+        out *= rng.uniform(0.1, 0.7)
+    if rng.random() < 0.25:  # sensor noise
+        out += np_rng.normal(0, rng.uniform(8, 40), out.shape)
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def batches(samples: list[Sample], batch_size: int, rng: random.Random, shuffle: bool) -> list[list[Sample]]:
     """Groups crops of similar width so little compute is spent on padding."""
     order = samples[:]
@@ -143,8 +194,17 @@ def stack(tensors: list[np.ndarray]) -> torch.Tensor:
     return torch.from_numpy(images)
 
 
-def collate(batch: list[Sample], rng: random.Random) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    images = stack([preprocess(augment(read_rgb(s.path), rng)) for s in batch])
+def collate(
+    batch: list[Sample], rng: random.Random, robust: float = 0.0, light: bool = False
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """`robust`: share of crops also given `robust_augment`; the rest stay as
+    clean as before, so clean reading is not traded for robustness. `light`:
+    the lighting is evened out (`model.normalize_light`)."""
+
+    def degraded(rgb: np.ndarray) -> np.ndarray:
+        return augment(robust_augment(rgb, rng) if rng.random() < robust else rgb, rng)
+
+    images = stack([preprocess(degraded(read_rgb(s.path)), light) for s in batch])
     targets = [encode(s.text) for s in batch]
     flat = torch.tensor([c for t in targets for c in t], dtype=torch.long)
     lengths = torch.tensor([len(t) for t in targets], dtype=torch.long)
@@ -154,15 +214,17 @@ def collate(batch: list[Sample], rng: random.Random) -> tuple[torch.Tensor, torc
 class BatchDataset(torch.utils.data.Dataset):
     """Pre-grouped batches, read and augmented in DataLoader worker processes."""
 
-    def __init__(self, groups: list[list[Sample]], seed: int) -> None:
+    def __init__(self, groups: list[list[Sample]], seed: int, robust: float = 0.0, light: bool = False) -> None:
         self.groups = groups
         self.seed = seed
+        self.robust = robust
+        self.light = light
 
     def __len__(self) -> int:
         return len(self.groups)
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        return collate(self.groups[index], random.Random(self.seed * 1_000_003 + index))
+        return collate(self.groups[index], random.Random(self.seed * 1_000_003 + index), self.robust, self.light)
 
 
 def _single_threaded_worker(_: int) -> None:
@@ -176,15 +238,19 @@ def model_device(model: nn.Module) -> torch.device:
 
 
 @torch.no_grad()
-def predict(model: nn.Module, samples: list[Sample], batch_size: int = 128) -> list[tuple[str, float]]:
+def predict(
+    model: nn.Module, samples: list[Sample], batch_size: int = 128, light: bool | None = None
+) -> list[tuple[str, float]]:
     """Decodes every sample over its own frames only (padding is ignored)."""
     model.eval()
+    if light is None:
+        light = getattr(model, "light", False)
     device = model_device(model)
     results: list[tuple[str, float]] = [("", 0.0)] * len(samples)
     order = sorted(range(len(samples)), key=lambda i: samples[i].kind)  # similar widths together
     for start in range(0, len(order), batch_size):
         chunk = order[start : start + batch_size]
-        tensors = [preprocess(read_rgb(samples[i].path)) for i in chunk]
+        tensors = [preprocess(read_rgb(samples[i].path), light) for i in chunk]
         probabilities = model(stack(tensors).to(device)).softmax(dim=2).cpu().numpy()
         for index, tensor, matrix in zip(chunk, tensors, probabilities):
             results[index] = decode(matrix[: tensor.shape[2] // 4], FIELD_ALPHABETS[samples[index].kind])
@@ -260,6 +326,12 @@ def export_onnx(model: DigitCRNN, path: Path) -> None:
         opset_version=17,
         dynamo=False,
     )
+    import onnx
+
+    exported_model = onnx.load(str(path))
+    entry = exported_model.metadata_props.add()
+    entry.key, entry.value = LIGHT_METADATA, "true" if getattr(model, "light", False) else "false"
+    onnx.save(exported_model, str(path))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -281,6 +353,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--width", type=float, default=1.0, help="channel multiplier of the model")
     parser.add_argument("--target-accuracy", type=float, default=0.99, help="accuracy required for auto-accepted fields")
     parser.add_argument("--min-accepted", type=int, default=100)
+    parser.add_argument("--init", type=Path, help="start from this checkpoint (fine-tuning)")
+    parser.add_argument("--light", action="store_true", help="even out the lighting before the model")
+    parser.add_argument("--robust", type=float, default=0.0, help="share of crops given phone-camera degradations")
     parser.add_argument("--evaluate-only", action="store_true", help="re-score and re-export the saved checkpoint")
     args = parser.parse_args(argv)
 
@@ -297,6 +372,10 @@ def main(argv: list[str] | None = None) -> int:
                           "cpu" if args.device == "auto" else args.device)
     print(f"device {device}" + (f" ({torch.cuda.get_device_name(device)})" if device.type == "cuda" else ""), flush=True)
     model = DigitCRNN(width=args.width).to(device)
+    model.light = args.light
+    if args.init:
+        model.load_state_dict(torch.load(args.init, weights_only=True, map_location=device)["model_state"])
+        print(f"fine-tuning {args.init}", flush=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     steps = args.epochs * len(batches(train, args.batch_size, random.Random(0), shuffle=False))
     scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=args.lr, total_steps=steps, pct_start=0.15)
@@ -312,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
         model.train()
         started, losses = time.time(), []
         loader = torch.utils.data.DataLoader(
-            BatchDataset(batches(train, args.batch_size, rng, shuffle=True), rng.getrandbits(31)),
+            BatchDataset(batches(train, args.batch_size, rng, shuffle=True), rng.getrandbits(31), args.robust, args.light),
             batch_size=None,
             num_workers=args.workers,
             worker_init_fn=_single_threaded_worker,
@@ -336,7 +415,13 @@ def main(argv: list[str] | None = None) -> int:
         if accuracy > best:
             best = accuracy
             torch.save(
-                {"model_state": model.state_dict(), "epoch": epoch, "alphabet": ALPHABET, "width": args.width},
+                {
+                    "model_state": model.state_dict(),
+                    "epoch": epoch,
+                    "alphabet": ALPHABET,
+                    "width": args.width,
+                    "light": args.light,
+                },
                 checkpoint,
             )
 
@@ -354,6 +439,9 @@ def main(argv: list[str] | None = None) -> int:
         "onnx_sha256": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
         "onnx_bytes": onnx_path.stat().st_size,
         "parameters": sum(p.numel() for p in model.parameters()),
+        "light_normalized": args.light,
+        "robust_share": args.robust,
+        "initialised_from": str(args.init) if args.init else None,
         "alphabet": ALPHABET,
         "data": {
             "train": [str(p) for p in expand(args.train)],

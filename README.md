@@ -26,7 +26,8 @@ Supporting tools (Python):
 - `tools/synthetic`: generator of synthetic filled İnönü sheets (photos, field crops, golden data),
   because no real filled sheets are available.
 - `tools/recognizer`: training (GPU), ONNX export and real-handwriting evaluation of the digit
-  recognizer (`models/digit-crnn-v4.onnx`), and its comparison with ready-made OCR models.
+  recognizers (`models/digit-crnn-v4.onnx` and the light-normalized `models/digit-crnn-v5b.onnx`),
+  their comparison with ready-made OCR models and the stress tests.
 
 ## How a sheet is read
 
@@ -38,20 +39,26 @@ Supporting tools (Python):
    the sheet in any of four orientations, partly outside the frame (a close-up of the table) and on
    dark, coloured or textured desks (wide areas that are not white paper are ignored); it runs on all
    CPU cores, about 0.2 s per camera frame on a laptop, and a moving sheet is then tracked.
-3. Score cells, the `Not:` total and the student number are read by the 2.5 MB recognizer; names are
-   never read — the student number is matched against the course roster.
-4. The application validates everything (score ≤ maximum, total = sum of scores, single-PÇ weight
-   rule, roster near-matches) and sends anything uncertain to review.
+3. Score cells, the `Not:` total and the student number are read by two small recognizers (5.4 MB
+   each): a light-normalized one that copes with dark, shadowed and faint photos reads first, the
+   other where it is unsure; names are never read — the student number is matched against the
+   course roster.
+4. The application validates everything (score ≤ maximum, total = sum of scores, roster
+   near-matches) and sends anything uncertain to review. The form prints no PÇ weights: a question
+   related to several PÇ (`(S3)-PÇ1,PÇ2`, also written `PÇ1,2`) counts in full towards each of them,
+   never split.
 
 On real handwriting — the CVL Digit Strings evaluation set, 4,687 numbers written by 181 people
 whose writing was never used for training — the recognizer reads 83.0% of the 5–7 digit numbers
 exactly, with a character error rate of 3.2% (the first, MNIST-trained model: 24.9%). On the same
 test, ready-made models do much worse: PaddleOCR's mobile recogniser 39.1%, Microsoft's TrOCR
-(handwritten) 1.0%. See `tools/recognizer/README.md`.
+(handwritten) 1.0%. Under the standard image corruptions (ImageNet-C, 19 kinds × 5 strengths) the
+two recognizers together read 61.7% (one alone 54.5%), and on real bank checks they have never seen
+(ORAND-CAR-2014) 54–62% (one alone 43%). See `tools/recognizer/README.md`.
 
 End-to-end on 200 synthetic photos with the reader built from the Word file (MNIST digits from
-writers never used in training, roster of 193): scores 90.5% exact, student identity 85.8%, 99.0% of
-the fields that need review are flagged, cell location IoU 0.92, about 0.3 s per sheet on a laptop
+writers never used in training, roster of 193): scores 90.6% exact, student identity 85.8%, all 97
+fields that need review are flagged, cell location IoU 0.92, about 0.3 s per sheet on a laptop
 CPU. Matching the whole page instead of the header scores 94.5% here, but only because synthetic
 sheets reuse the template's question text; that would not carry over to other exams. These are
 synthetic-data results, not an accuracy claim for real sheets.
@@ -89,7 +96,7 @@ table's vertical lines (any number of questions, up to 20: the table ends where 
 do, the columns are the vertical lines when they come out about equally wide, otherwise an equally
 spaced layout snapped to the lines; robust to shadows, blur and a slightly turned photo; tested on 2,
 4, 6 and 10 questions, `tools/synthetic/column_variants.py`), and the printed texts — `(S1)-PÇ2` per
-column, or `(S3,S4)-PÇ3` over two columns, the course code and
+column, `(S3)-PÇ1,PÇ2` for a question with several PÇ, or `(S3,S4)-PÇ3` over two columns, the course code and
 name, the exam kind and term in the title, the group — are read with PaddleOCR's PP-OCRv4 mobile
 recognition model (`models/ppocr-v4-rec.onnx`, Apache-2.0, run with `tract` in Rust; 7 crops read in
 parallel, about 0.2 s per frame on a laptop). Fields are voted over consecutive frames and the exam is

@@ -11,6 +11,11 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// The model the fixtures were exported with (the one the app ships).
+fn recognizer() -> CellRecognizer {
+    CellRecognizer::load(root().join("../../models/digit-crnn-v4.onnx")).unwrap()
+}
+
 struct Case {
     file: String,
     width: usize,
@@ -55,9 +60,13 @@ fn pixels(case: &Case) -> Vec<u8> {
 
 #[test]
 fn preprocessing_matches_the_python_reference() {
+    let light = recognizer().light();
     for case in cases() {
         let pixels = pixels(&case);
-        let tensor = preprocess(&RgbImage::new(case.width, case.height, &pixels).unwrap());
+        let tensor = preprocess(
+            &RgbImage::new(case.width, case.height, &pixels).unwrap(),
+            light,
+        );
         assert_eq!(tensor.width, case.tensor_width, "{}", case.file);
         let sum: f64 = tensor.data.iter().map(|&v| f64::from(v)).sum();
         assert!(
@@ -71,7 +80,7 @@ fn preprocessing_matches_the_python_reference() {
 
 #[test]
 fn bundled_model_reads_cells_like_the_python_reference() {
-    let recognizer = CellRecognizer::load(root().join("../../models/digit-crnn-v4.onnx")).unwrap();
+    let recognizer = recognizer();
     let cases = cases();
     assert!(cases.len() >= 10);
     for case in &cases {
@@ -135,7 +144,7 @@ fn invalid_pixel_buffers_are_rejected() {
     assert!(RgbImage::new(2, 2, &[0; 11]).is_err());
     assert!(RgbImage::new(0, 2, &[]).is_err());
     let white = vec![255u8; 10 * 40 * 3];
-    let tensor = preprocess(&RgbImage::new(40, 10, &white).unwrap());
+    let tensor = preprocess(&RgbImage::new(40, 10, &white).unwrap(), false);
     assert_eq!(tensor.width, 128);
     assert!(tensor.data.iter().all(|&v| (v - 1.0).abs() < 1e-6));
 }

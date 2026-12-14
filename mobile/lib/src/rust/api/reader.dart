@@ -45,6 +45,7 @@ abstract class ExamReader implements RustOpaqueInterface {
     required String templateJson,
     required List<int> templatePng,
     required List<int> modelOnnx,
+    required List<int> lightModelOnnx,
     required ExamDefinition definition,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -52,6 +53,7 @@ abstract class ExamReader implements RustOpaqueInterface {
     templateJson: templateJson,
     templatePng: templatePng,
     modelOnnx: modelOnnx,
+    lightModelOnnx: lightModelOnnx,
     definition: definition,
     maximumScores: maximumScores,
     roster: roster,
@@ -63,12 +65,15 @@ abstract class ExamReader implements RustOpaqueInterface {
   Future<Diagnostic?> lastDiagnostic();
 
   // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
-  /// Builds a reader for one exam. `template_*` and `model_onnx` come from
-  /// the app's assets, `exam_docx` from the instructor.
+  /// Builds a reader for one exam. `template_*`, `model_onnx` and
+  /// `light_model_onnx` (the light-normalized model for dark, faint and
+  /// uncertain cells; empty for none) come from the app's assets,
+  /// `exam_docx` from the instructor.
   static Future<ExamReader> newInstance({
     required String templateJson,
     required List<int> templatePng,
     required List<int> modelOnnx,
+    required List<int> lightModelOnnx,
     required List<int> examDocx,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -76,6 +81,7 @@ abstract class ExamReader implements RustOpaqueInterface {
     templateJson: templateJson,
     templatePng: templatePng,
     modelOnnx: modelOnnx,
+    lightModelOnnx: lightModelOnnx,
     examDocx: examDocx,
     maximumScores: maximumScores,
     roster: roster,

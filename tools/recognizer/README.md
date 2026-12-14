@@ -98,6 +98,62 @@ frames. Full numbers: `models/digit-crnn-v4.metrics.json` and `models/digit-crnn
   (unique candidate at edit distance ≤ 1) handles them.
 - A first run with max LR 2e-3 stalled on the CTC "all blank" plateau; max LR 1e-3 is used since.
 
+## Hard photos and real paper: `digit-crnn-v5b` next to v4 (2026-12-14)
+
+v4 reads clean scans well but breaks on what a phone does to a sheet and on paper it has not seen:
+in `robustness.py` (the same CVL strings blurred, shaken, darkened, washed out, shadowed, turned...)
+a dark photo drops it from 82% to 7%, and on real bank checks it reads 43% while being sure of a
+third of its wrong readings.
+
+**Light normalization** (`model.normalize_light`, re-implemented in Rust): the paper's brightness
+under each pixel is the greyscale closing of each channel over a 9×9 window, the crop is divided by
+it and stretched about the paper (99th percentile stays white, 1st goes black, gain at most 8×).
+Darkness, a shadow over part of the cell and a pale pen all come out as dark ink on white. A model
+trained with it says so in its ONNX metadata (`light_normalized`), and `CellRecognizer` applies it
+on its own. In front of v4 without retraining it fixes darkness but ruins blur and noise, so the
+model has to learn it.
+
+**`digit-crnn-v5b`**: v4 fine-tuned 8 epochs (`--init models/digit-crnn-v4.pt --robust 0.5
+--light --lr 3e-4`): half the crops get `robust_augment` (turns up to 11°, blur, low resolution,
+faint ink, hard or soft shadows, darkness, noise). Tried and not kept: the same without light
+normalization (v5a: CVL 80.4%, less robust) and v5b trained 10 epochs more with motion blur (v5c:
+no gain).
+
+**The two together** (`CellRecognizer::with_light_model`, what the app and `exam-cli
+--light-model` run): v5b reads every score and total cell; when it is below 0.9 confident and the
+crop is neither dark nor faint, v4 reads it too and the more confident reading is kept. Student
+numbers stay with v4 (v5b on dark or faint ones): eleven digits are seldom all confident, and v4
+reads the synthetic sheets' numbers better. The rule was chosen on 500 CVL strings under the
+degradations, the synthetic crops and the checks, and then measured on data it was not chosen on:
+
+| `stress_test.py` (`models/stress-test.json`) | v4 | **v5b + v4** | v5b alone | PaddleOCR |
+|---|---|---|---|---|
+| ORAND-CAR-2014 CAR-A, 3,784 real Uruguayan checks | 43.4% | **62.4%** | 70.1% | 66.6% |
+| ORAND-CAR-2014 CAR-B, 2,926 real Chilean checks | 43.4% | **53.9%** | 59.6% | 68.6% |
+| ImageNet-C, 19 corruptions × 5 severities, 300 unseen CVL strings | 54.5% | **61.7%** | 63.2% | – |
+| clean CVL strings (the same 300) | 83.3% | **84.7%** | 84.3% | – |
+| confident (≥ 0.9) but wrong, ImageNet-C mean | 32.9% | **27.2%** | 19.3% | – |
+
+ORAND-CAR-2014 (ICFHR 2014 digit string competition; amounts handwritten on bank checks over
+security patterns, lines and separators, scanned at 200 dpi) is CC BY-NC-ND 4.0: it is only read
+for evaluation, never trained on or redistributed. ImageNet-C is the standard corruption suite
+(Hendrycks & Dietterich 2019, `imagecorruptions`); the biggest gains are impulse noise (22.6% →
+60.7%), contrast (44.6% → 69.3%), speckle noise and fog; zoom blur (11.5%), spatter and snow stay
+hard for every model. PaddleOCR is left out of the corruptions only because it is the slowest.
+
+v5b alone is better still on real paper, but on the 200 synthetic sheets it reads fewer student
+numbers (85.8% vs 87.3%). With the rule nothing there gets worse: scores 90.6% (v4 90.5%), student
+numbers 87.3%, identity 85.8%, every wrong field still flagged for review, 0.28 s per sheet (v4
+0.26 s; cells are now read on all cores at once, which took v4 alone from 0.31 s). Among readings
+accepted at 0.98 the share that is wrong falls on synthetic cells (2.0% → 1.8%), degraded strings
+(16.7% → 10.8%) and the checks (28.1% → 20.2%), so the acceptance thresholds stay.
+
+```powershell
+.venv/Scripts/python tools/recognizer/stress_test.py --orand data/raw/orand/ORAND-CAR-2014 `
+  --cvl data/raw/cvl/strings-eval/cvl-strings-eval `
+  --exclude-writers-from data/raw/cvl/strings-train data/raw/cvl/cvl-single --out models/stress-test.json
+```
+
 ## Confidence and acceptance (`calibrate.py`)
 
 Which readings the app accepts without the instructor is decided on measured error, after the
@@ -144,7 +200,8 @@ cargo test -p exam-infrastructure
 
 ## Limits
 
-CVL strings are real handwriting but not İnönü sheets: they are clean scans of whole numbers, not
-phone photos of table cells. They measure how well the model reads human pen digits; accuracy on
+CVL strings and bank checks are real handwriting but not İnönü sheets: they are scans of whole
+numbers, not phone photos of table cells. Out of its own domain the model is still too often sure of
+a wrong reading (a fifth of the confident readings on the checks). They measure how well the model reads human pen digits; accuracy on
 real sheets still has to be confirmed with instructor corrections from the review screen (stored on
 the device as crop + corrected value), which can also fine-tune the model.

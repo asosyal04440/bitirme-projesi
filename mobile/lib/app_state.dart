@@ -74,6 +74,7 @@ class ExamEntry {
         templateJson: assets.templateJson,
         templatePng: assets.templatePng,
         modelOnnx: assets.model,
+        lightModelOnnx: assets.lightModel,
         definition: definitionFromJson(stored.definition!),
         maximumScores: maximumScores,
         roster: stored.roster,
@@ -83,6 +84,7 @@ class ExamEntry {
       templateJson: assets.templateJson,
       templatePng: assets.templatePng,
       modelOnnx: assets.model,
+      lightModelOnnx: assets.lightModel,
       examDocx: stored.docx,
       maximumScores: [
         for (final e in stored.maximums.entries)
@@ -385,13 +387,21 @@ class AppState extends ChangeNotifier {
 
 final appState = AppState();
 
-/// Sheet template and recognizer model shipped with the app.
+/// Sheet template and recognizer models shipped with the app.
 class BundledAssets {
-  BundledAssets._(this.templateJson, this.templatePng, this.model);
+  BundledAssets._(
+    this.templateJson,
+    this.templatePng,
+    this.model,
+    this.lightModel,
+  );
 
   final String templateJson;
   final Uint8List templatePng;
   final Uint8List model;
+
+  /// The light-normalized model, which reads first.
+  final Uint8List lightModel;
 
   static BundledAssets? _cache;
 
@@ -400,6 +410,8 @@ class BundledAssets {
       await rootBundle.loadString('assets/inonu-final-a.json'),
       (await rootBundle.load('assets/inonu-final-a.png')).buffer.asUint8List(),
       (await rootBundle.load('assets/digit-crnn-v4.onnx')).buffer.asUint8List(),
+      (await rootBundle.load('assets/digit-crnn-v5b.onnx')).buffer
+          .asUint8List(),
     );
   }
 }

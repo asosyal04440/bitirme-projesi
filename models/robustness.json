@@ -1,0 +1,622 @@
+{
+  "corpus": "CVL Digit Strings eval, 1000 strings (evenly spread) by 181 writers absent from CVL training parts; each degraded with a fixed seed per image; digits-only decoding. TrOCR left out: 1.0% exact on clean strings already (models/comparison.json).",
+  "levels": {
+    "blur": [
+      0.025,
+      0.05,
+      0.08
+    ],
+    "motion": [
+      0.12,
+      0.22,
+      0.35
+    ],
+    "noise": [
+      15,
+      30,
+      50
+    ],
+    "dark": [
+      0.5,
+      0.3,
+      0.15
+    ],
+    "faint": [
+      0.5,
+      0.3,
+      0.15
+    ],
+    "shadow": [
+      0.6,
+      0.4,
+      0.25
+    ],
+    "jpeg": [
+      20,
+      10,
+      5
+    ],
+    "lowres": [
+      20,
+      14,
+      10
+    ],
+    "rotate": [
+      3,
+      6,
+      10
+    ],
+    "combined": [
+      1,
+      2,
+      3
+    ]
+  },
+  "confident_from": 0.9,
+  "results": {
+    "digit-crnn-v4 (bizim)": {
+      "clean-0": {
+        "exact_match": 0.824,
+        "character_error_rate": 0.0326,
+        "confident_share": 0.833,
+        "silent_errors": 0.076
+      },
+      "blur-1": {
+        "exact_match": 0.817,
+        "character_error_rate": 0.0352,
+        "confident_share": 0.788,
+        "silent_errors": 0.091
+      },
+      "blur-2": {
+        "exact_match": 0.641,
+        "character_error_rate": 0.0769,
+        "confident_share": 0.643,
+        "silent_errors": 0.184
+      },
+      "blur-3": {
+        "exact_match": 0.337,
+        "character_error_rate": 0.1861,
+        "confident_share": 0.311,
+        "silent_errors": 0.169
+      },
+      "motion-1": {
+        "exact_match": 0.777,
+        "character_error_rate": 0.0445,
+        "confident_share": 0.74,
+        "silent_errors": 0.088
+      },
+      "motion-2": {
+        "exact_match": 0.497,
+        "character_error_rate": 0.1245,
+        "confident_share": 0.445,
+        "silent_errors": 0.128
+      },
+      "motion-3": {
+        "exact_match": 0.117,
+        "character_error_rate": 0.3459,
+        "confident_share": 0.118,
+        "silent_errors": 0.08
+      },
+      "noise-1": {
+        "exact_match": 0.812,
+        "character_error_rate": 0.036,
+        "confident_share": 0.814,
+        "silent_errors": 0.079
+      },
+      "noise-2": {
+        "exact_match": 0.762,
+        "character_error_rate": 0.0463,
+        "confident_share": 0.729,
+        "silent_errors": 0.086
+      },
+      "noise-3": {
+        "exact_match": 0.569,
+        "character_error_rate": 0.1108,
+        "confident_share": 0.52,
+        "silent_errors": 0.114
+      },
+      "dark-1": {
+        "exact_match": 0.803,
+        "character_error_rate": 0.038,
+        "confident_share": 0.752,
+        "silent_errors": 0.076
+      },
+      "dark-2": {
+        "exact_match": 0.554,
+        "character_error_rate": 0.0989,
+        "confident_share": 0.46,
+        "silent_errors": 0.122
+      },
+      "dark-3": {
+        "exact_match": 0.069,
+        "character_error_rate": 0.3879,
+        "confident_share": 0.173,
+        "silent_errors": 0.154
+      },
+      "faint-1": {
+        "exact_match": 0.782,
+        "character_error_rate": 0.0428,
+        "confident_share": 0.758,
+        "silent_errors": 0.103
+      },
+      "faint-2": {
+        "exact_match": 0.668,
+        "character_error_rate": 0.0658,
+        "confident_share": 0.686,
+        "silent_errors": 0.19
+      },
+      "faint-3": {
+        "exact_match": 0.447,
+        "character_error_rate": 0.1179,
+        "confident_share": 0.533,
+        "silent_errors": 0.269
+      },
+      "shadow-1": {
+        "exact_match": 0.663,
+        "character_error_rate": 0.0674,
+        "confident_share": 0.658,
+        "silent_errors": 0.126
+      },
+      "shadow-2": {
+        "exact_match": 0.461,
+        "character_error_rate": 0.1225,
+        "confident_share": 0.498,
+        "silent_errors": 0.158
+      },
+      "shadow-3": {
+        "exact_match": 0.287,
+        "character_error_rate": 0.2036,
+        "confident_share": 0.339,
+        "silent_errors": 0.18
+      },
+      "jpeg-1": {
+        "exact_match": 0.824,
+        "character_error_rate": 0.0331,
+        "confident_share": 0.802,
+        "silent_errors": 0.078
+      },
+      "jpeg-2": {
+        "exact_match": 0.812,
+        "character_error_rate": 0.0368,
+        "confident_share": 0.778,
+        "silent_errors": 0.078
+      },
+      "jpeg-3": {
+        "exact_match": 0.779,
+        "character_error_rate": 0.0437,
+        "confident_share": 0.753,
+        "silent_errors": 0.089
+      },
+      "lowres-1": {
+        "exact_match": 0.815,
+        "character_error_rate": 0.036,
+        "confident_share": 0.766,
+        "silent_errors": 0.078
+      },
+      "lowres-2": {
+        "exact_match": 0.746,
+        "character_error_rate": 0.0523,
+        "confident_share": 0.699,
+        "silent_errors": 0.115
+      },
+      "lowres-3": {
+        "exact_match": 0.498,
+        "character_error_rate": 0.118,
+        "confident_share": 0.462,
+        "silent_errors": 0.163
+      },
+      "rotate-1": {
+        "exact_match": 0.767,
+        "character_error_rate": 0.0468,
+        "confident_share": 0.739,
+        "silent_errors": 0.085
+      },
+      "rotate-2": {
+        "exact_match": 0.548,
+        "character_error_rate": 0.1079,
+        "confident_share": 0.495,
+        "silent_errors": 0.138
+      },
+      "rotate-3": {
+        "exact_match": 0.163,
+        "character_error_rate": 0.2935,
+        "confident_share": 0.176,
+        "silent_errors": 0.119
+      },
+      "combined-1": {
+        "exact_match": 0.619,
+        "character_error_rate": 0.0851,
+        "confident_share": 0.605,
+        "silent_errors": 0.128
+      },
+      "combined-2": {
+        "exact_match": 0.2,
+        "character_error_rate": 0.2633,
+        "confident_share": 0.257,
+        "silent_errors": 0.169
+      },
+      "combined-3": {
+        "exact_match": 0.003,
+        "character_error_rate": 0.7102,
+        "confident_share": 0.2,
+        "silent_errors": 0.2
+      }
+    },
+    "PaddleOCR PP-OCRv4 mobile": {
+      "clean-0": {
+        "exact_match": 0.399,
+        "character_error_rate": 0.1898,
+        "confident_share": 0.028,
+        "silent_errors": 0.001
+      },
+      "blur-1": {
+        "exact_match": 0.401,
+        "character_error_rate": 0.1808,
+        "confident_share": 0.022,
+        "silent_errors": 0.001
+      },
+      "blur-2": {
+        "exact_match": 0.457,
+        "character_error_rate": 0.1494,
+        "confident_share": 0.091,
+        "silent_errors": 0.002
+      },
+      "blur-3": {
+        "exact_match": 0.355,
+        "character_error_rate": 0.2015,
+        "confident_share": 0.058,
+        "silent_errors": 0.006
+      },
+      "motion-1": {
+        "exact_match": 0.317,
+        "character_error_rate": 0.2248,
+        "confident_share": 0.027,
+        "silent_errors": 0.005
+      },
+      "motion-2": {
+        "exact_match": 0.148,
+        "character_error_rate": 0.3718,
+        "confident_share": 0.014,
+        "silent_errors": 0.002
+      },
+      "motion-3": {
+        "exact_match": 0.023,
+        "character_error_rate": 0.7065,
+        "confident_share": 0.002,
+        "silent_errors": 0.0
+      },
+      "noise-1": {
+        "exact_match": 0.404,
+        "character_error_rate": 0.1726,
+        "confident_share": 0.031,
+        "silent_errors": 0.001
+      },
+      "noise-2": {
+        "exact_match": 0.341,
+        "character_error_rate": 0.1923,
+        "confident_share": 0.02,
+        "silent_errors": 0.002
+      },
+      "noise-3": {
+        "exact_match": 0.279,
+        "character_error_rate": 0.2317,
+        "confident_share": 0.017,
+        "silent_errors": 0.004
+      },
+      "dark-1": {
+        "exact_match": 0.44,
+        "character_error_rate": 0.1595,
+        "confident_share": 0.041,
+        "silent_errors": 0.002
+      },
+      "dark-2": {
+        "exact_match": 0.443,
+        "character_error_rate": 0.1537,
+        "confident_share": 0.031,
+        "silent_errors": 0.0
+      },
+      "dark-3": {
+        "exact_match": 0.44,
+        "character_error_rate": 0.15,
+        "confident_share": 0.037,
+        "silent_errors": 0.003
+      },
+      "faint-1": {
+        "exact_match": 0.411,
+        "character_error_rate": 0.1784,
+        "confident_share": 0.027,
+        "silent_errors": 0.001
+      },
+      "faint-2": {
+        "exact_match": 0.412,
+        "character_error_rate": 0.1788,
+        "confident_share": 0.028,
+        "silent_errors": 0.001
+      },
+      "faint-3": {
+        "exact_match": 0.402,
+        "character_error_rate": 0.1785,
+        "confident_share": 0.028,
+        "silent_errors": 0.0
+      },
+      "shadow-1": {
+        "exact_match": 0.4,
+        "character_error_rate": 0.1753,
+        "confident_share": 0.031,
+        "silent_errors": 0.0
+      },
+      "shadow-2": {
+        "exact_match": 0.4,
+        "character_error_rate": 0.1777,
+        "confident_share": 0.03,
+        "silent_errors": 0.0
+      },
+      "shadow-3": {
+        "exact_match": 0.394,
+        "character_error_rate": 0.1771,
+        "confident_share": 0.021,
+        "silent_errors": 0.0
+      },
+      "jpeg-1": {
+        "exact_match": 0.506,
+        "character_error_rate": 0.1332,
+        "confident_share": 0.061,
+        "silent_errors": 0.003
+      },
+      "jpeg-2": {
+        "exact_match": 0.48,
+        "character_error_rate": 0.1373,
+        "confident_share": 0.065,
+        "silent_errors": 0.005
+      },
+      "jpeg-3": {
+        "exact_match": 0.445,
+        "character_error_rate": 0.1494,
+        "confident_share": 0.058,
+        "silent_errors": 0.004
+      },
+      "lowres-1": {
+        "exact_match": 0.44,
+        "character_error_rate": 0.1629,
+        "confident_share": 0.057,
+        "silent_errors": 0.004
+      },
+      "lowres-2": {
+        "exact_match": 0.385,
+        "character_error_rate": 0.1911,
+        "confident_share": 0.043,
+        "silent_errors": 0.006
+      },
+      "lowres-3": {
+        "exact_match": 0.17,
+        "character_error_rate": 0.3236,
+        "confident_share": 0.012,
+        "silent_errors": 0.002
+      },
+      "rotate-1": {
+        "exact_match": 0.4,
+        "character_error_rate": 0.1912,
+        "confident_share": 0.018,
+        "silent_errors": 0.0
+      },
+      "rotate-2": {
+        "exact_match": 0.413,
+        "character_error_rate": 0.1827,
+        "confident_share": 0.016,
+        "silent_errors": 0.0
+      },
+      "rotate-3": {
+        "exact_match": 0.417,
+        "character_error_rate": 0.1742,
+        "confident_share": 0.011,
+        "silent_errors": 0.0
+      },
+      "combined-1": {
+        "exact_match": 0.522,
+        "character_error_rate": 0.1213,
+        "confident_share": 0.092,
+        "silent_errors": 0.005
+      },
+      "combined-2": {
+        "exact_match": 0.317,
+        "character_error_rate": 0.215,
+        "confident_share": 0.027,
+        "silent_errors": 0.001
+      },
+      "combined-3": {
+        "exact_match": 0.022,
+        "character_error_rate": 0.7609,
+        "confident_share": 0.001,
+        "silent_errors": 0.0
+      }
+    },
+    "digit-crnn-v5b (bizim)": {
+      "clean-0": {
+        "exact_match": 0.846,
+        "character_error_rate": 0.0286,
+        "confident_share": 0.749,
+        "silent_errors": 0.05
+      },
+      "blur-1": {
+        "exact_match": 0.841,
+        "character_error_rate": 0.0301,
+        "confident_share": 0.738,
+        "silent_errors": 0.053
+      },
+      "blur-2": {
+        "exact_match": 0.706,
+        "character_error_rate": 0.059,
+        "confident_share": 0.551,
+        "silent_errors": 0.076
+      },
+      "blur-3": {
+        "exact_match": 0.256,
+        "character_error_rate": 0.2223,
+        "confident_share": 0.156,
+        "silent_errors": 0.08
+      },
+      "motion-1": {
+        "exact_match": 0.808,
+        "character_error_rate": 0.0372,
+        "confident_share": 0.662,
+        "silent_errors": 0.058
+      },
+      "motion-2": {
+        "exact_match": 0.4,
+        "character_error_rate": 0.1589,
+        "confident_share": 0.232,
+        "silent_errors": 0.053
+      },
+      "motion-3": {
+        "exact_match": 0.021,
+        "character_error_rate": 0.5595,
+        "confident_share": 0.003,
+        "silent_errors": 0.003
+      },
+      "noise-1": {
+        "exact_match": 0.831,
+        "character_error_rate": 0.0315,
+        "confident_share": 0.74,
+        "silent_errors": 0.053
+      },
+      "noise-2": {
+        "exact_match": 0.803,
+        "character_error_rate": 0.0391,
+        "confident_share": 0.697,
+        "silent_errors": 0.053
+      },
+      "noise-3": {
+        "exact_match": 0.733,
+        "character_error_rate": 0.0579,
+        "confident_share": 0.581,
+        "silent_errors": 0.06
+      },
+      "dark-1": {
+        "exact_match": 0.842,
+        "character_error_rate": 0.0293,
+        "confident_share": 0.749,
+        "silent_errors": 0.053
+      },
+      "dark-2": {
+        "exact_match": 0.844,
+        "character_error_rate": 0.0289,
+        "confident_share": 0.749,
+        "silent_errors": 0.052
+      },
+      "dark-3": {
+        "exact_match": 0.846,
+        "character_error_rate": 0.0286,
+        "confident_share": 0.748,
+        "silent_errors": 0.049
+      },
+      "faint-1": {
+        "exact_match": 0.845,
+        "character_error_rate": 0.0289,
+        "confident_share": 0.752,
+        "silent_errors": 0.051
+      },
+      "faint-2": {
+        "exact_match": 0.842,
+        "character_error_rate": 0.0296,
+        "confident_share": 0.743,
+        "silent_errors": 0.051
+      },
+      "faint-3": {
+        "exact_match": 0.772,
+        "character_error_rate": 0.0463,
+        "confident_share": 0.66,
+        "silent_errors": 0.08
+      },
+      "shadow-1": {
+        "exact_match": 0.843,
+        "character_error_rate": 0.0293,
+        "confident_share": 0.731,
+        "silent_errors": 0.05
+      },
+      "shadow-2": {
+        "exact_match": 0.829,
+        "character_error_rate": 0.0323,
+        "confident_share": 0.715,
+        "silent_errors": 0.057
+      },
+      "shadow-3": {
+        "exact_match": 0.813,
+        "character_error_rate": 0.0355,
+        "confident_share": 0.7,
+        "silent_errors": 0.06
+      },
+      "jpeg-1": {
+        "exact_match": 0.83,
+        "character_error_rate": 0.032,
+        "confident_share": 0.729,
+        "silent_errors": 0.05
+      },
+      "jpeg-2": {
+        "exact_match": 0.826,
+        "character_error_rate": 0.0333,
+        "confident_share": 0.712,
+        "silent_errors": 0.053
+      },
+      "jpeg-3": {
+        "exact_match": 0.787,
+        "character_error_rate": 0.0415,
+        "confident_share": 0.649,
+        "silent_errors": 0.066
+      },
+      "lowres-1": {
+        "exact_match": 0.841,
+        "character_error_rate": 0.0304,
+        "confident_share": 0.72,
+        "silent_errors": 0.055
+      },
+      "lowres-2": {
+        "exact_match": 0.768,
+        "character_error_rate": 0.0458,
+        "confident_share": 0.637,
+        "silent_errors": 0.077
+      },
+      "lowres-3": {
+        "exact_match": 0.523,
+        "character_error_rate": 0.1121,
+        "confident_share": 0.341,
+        "silent_errors": 0.086
+      },
+      "rotate-1": {
+        "exact_match": 0.807,
+        "character_error_rate": 0.0383,
+        "confident_share": 0.673,
+        "silent_errors": 0.06
+      },
+      "rotate-2": {
+        "exact_match": 0.667,
+        "character_error_rate": 0.0727,
+        "confident_share": 0.484,
+        "silent_errors": 0.073
+      },
+      "rotate-3": {
+        "exact_match": 0.348,
+        "character_error_rate": 0.1745,
+        "confident_share": 0.176,
+        "silent_errors": 0.077
+      },
+      "combined-1": {
+        "exact_match": 0.804,
+        "character_error_rate": 0.0373,
+        "confident_share": 0.668,
+        "silent_errors": 0.055
+      },
+      "combined-2": {
+        "exact_match": 0.47,
+        "character_error_rate": 0.1306,
+        "confident_share": 0.27,
+        "silent_errors": 0.061
+      },
+      "combined-3": {
+        "exact_match": 0.026,
+        "character_error_rate": 0.5574,
+        "confident_share": 0.021,
+        "silent_errors": 0.019
+      }
+    }
+  }
+}

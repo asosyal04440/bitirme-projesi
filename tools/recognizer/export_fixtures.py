@@ -20,7 +20,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from model import FIELD_ALPHABETS, decode, preprocess  # noqa: E402
+from model import FIELD_ALPHABETS, decode, onnx_light, preprocess  # noqa: E402
 from train import load_samples, read_rgb  # noqa: E402
 
 
@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     import onnxruntime
 
     session = onnxruntime.InferenceSession(str(args.model))
+    light = onnx_light(session)
     samples = load_samples([args.data])
     chosen = []
     for predicate in (
@@ -50,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     cases = []
     for index, sample in enumerate(chosen):
         rgb = read_rgb(sample.path)
-        tensor = preprocess(rgb)
+        tensor = preprocess(rgb, light)
         probabilities = session.run(None, {"image": tensor[None]})[0][0]
         text, confidence = decode(probabilities, FIELD_ALPHABETS[sample.kind])
         name = f"{index:02d}-{sample.kind}.rgb"

@@ -650,32 +650,34 @@ impl TemplateSheetAnalyzer {
             Some(CellKind::DeclaredTotal),
         ));
 
-        let fields = cells
-            .into_iter()
-            .map(|(field, field_key, rect, kind)| {
-                let quad = rect.corners().map(|p| to_photo.apply(p));
-                let reading = kind
-                    .map(|kind| {
-                        let crop = crop(photo, &quad);
-                        let image = CellImage::new(
-                            crop.width() as usize,
-                            crop.height() as usize,
-                            crop.as_raw(),
-                        )
-                        .map_err(|e| AnalyzerError::Failed(e.to_string()))?;
-                        self.recognizer
-                            .read(&image, kind)
-                            .map_err(|e| AnalyzerError::Failed(e.to_string()))
-                    })
-                    .transpose()?;
-                Ok(FieldReading {
-                    field,
-                    field_key,
-                    quad,
-                    reading,
+        // The cells are read at once, one per core: a camera frame is read
+        // several times a second and the cells do not depend on each other.
+        let fields = crate::vision::parallel_map(&cells, |(field, field_key, rect, kind)| {
+            let (field, field_key, rect, kind) = (*field, field_key.clone(), *rect, *kind);
+            let quad = rect.corners().map(|p| to_photo.apply(p));
+            let reading = kind
+                .map(|kind| {
+                    let crop = crop(photo, &quad);
+                    let image = CellImage::new(
+                        crop.width() as usize,
+                        crop.height() as usize,
+                        crop.as_raw(),
+                    )
+                    .map_err(|e| AnalyzerError::Failed(e.to_string()))?;
+                    self.recognizer
+                        .read(&image, kind)
+                        .map_err(|e| AnalyzerError::Failed(e.to_string()))
                 })
+                .transpose()?;
+            Ok(FieldReading {
+                field,
+                field_key,
+                quad,
+                reading,
             })
-            .collect::<Result<Vec<_>, AnalyzerError>>()?;
+        })
+        .into_iter()
+        .collect::<Result<Vec<_>, AnalyzerError>>()?;
         Ok(SheetReading {
             width,
             height,
@@ -820,7 +822,7 @@ impl TemplateSheetAnalyzer {
                 })
                 .collect(),
             // The form prints `S1-PÇ2` without weights; sessions use
-            // `OutcomeAllocationRule::SingleOutcomeImpliesFullWeight`.
+            // `OutcomeAllocationRule::UnweightedOutcomesGetFullWeight`.
             outcome_mappings: self
                 .template
                 .questions

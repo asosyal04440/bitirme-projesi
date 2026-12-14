@@ -182,7 +182,7 @@ fn photo_to_learning_outcome_results_through_the_use_cases() {
         repository.insert(
             ExamSession::new(id, Some(1))
                 .unwrap()
-                .with_allocation_rule(OutcomeAllocationRule::SingleOutcomeImpliesFullWeight),
+                .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight),
         );
         let instrumentation = NoopInstrumentation;
         ProcessExamPage::new(&analyzer, &mut repository, &instrumentation)

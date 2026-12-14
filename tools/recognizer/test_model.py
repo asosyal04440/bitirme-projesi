@@ -47,8 +47,13 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(text, "112.")
         self.assertAlmostEqual(confidence, 0.9, places=5)
         matrix = one_hot([0, one, 0])
-        matrix[2] = 1 / matrix.shape[1]  # one uncertain blank frame lowers the cell
-        self.assertAlmostEqual(decode(matrix)[1], 1 / matrix.shape[1], places=5)
+        # Hesitation in a blank frame between characters does not lower a read
+        # cell: its confidence is that of its least certain character.
+        matrix[2] = 1 / matrix.shape[1]
+        self.assertAlmostEqual(decode(matrix)[1], 0.9, places=5)
+        weak = one_hot([0, one, 0, two, 0])
+        weak[3, two] = 0.55
+        self.assertAlmostEqual(decode(weak)[1], 0.55, places=5)
         self.assertEqual(decode(one_hot([0, 0, 0]))[0], "")
 
     def test_field_alphabet_ignores_impossible_characters(self) -> None:

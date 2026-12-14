@@ -57,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     checkpoint = torch.load(args.model, weights_only=True, map_location="cpu")
     model = DigitCRNN(width=checkpoint.get("width", 1.0))
     model.load_state_dict(checkpoint["model_state"])
+    model.light = checkpoint.get("light", False)
     if torch.cuda.is_available():
         model = model.cuda()
     excluded = {writer(p) for folder in args.exclude_writers_from for p in folder.rglob("*.png")}

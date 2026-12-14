@@ -1,0 +1,1982 @@
+{
+  "orand_car_2014": {
+    "CAR-A": {
+      "strings": 3784,
+      "digit-crnn-v4": {
+        "exact_match": 0.4345,
+        "cer": 0.2116,
+        "confident_share": 0.4239,
+        "silent_errors": 0.3535
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7014,
+        "cer": 0.0846,
+        "confident_share": 0.4873,
+        "silent_errors": 0.1242
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6239,
+        "cer": 0.1342,
+        "confident_share": 0.6091,
+        "silent_errors": 0.236
+      },
+      "PaddleOCR PP-OCRv4 mobile": {
+        "exact_match": 0.6657,
+        "cer": 0.1031,
+        "confident_share": 0.0893,
+        "silent_errors": 0.0207
+      }
+    },
+    "CAR-B": {
+      "strings": 2926,
+      "digit-crnn-v4": {
+        "exact_match": 0.4344,
+        "cer": 0.1916,
+        "confident_share": 0.3824,
+        "silent_errors": 0.3843
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.596,
+        "cer": 0.1111,
+        "confident_share": 0.3363,
+        "silent_errors": 0.1829
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.5386,
+        "cer": 0.144,
+        "confident_share": 0.471,
+        "silent_errors": 0.3135
+      },
+      "PaddleOCR PP-OCRv4 mobile": {
+        "exact_match": 0.6859,
+        "cer": 0.0768,
+        "confident_share": 0.0161,
+        "silent_errors": 0.0426
+      }
+    }
+  },
+  "corruptions": {
+    "strings": 300,
+    "clean": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8333,
+        "cer": 0.0341,
+        "confident_share": 0.8433,
+        "silent_errors": 0.1186
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8433,
+        "cer": 0.0281,
+        "confident_share": 0.7567,
+        "silent_errors": 0.0749
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8467,
+        "cer": 0.0303,
+        "confident_share": 0.9067,
+        "silent_errors": 0.1213
+      }
+    },
+    "gaussian_noise-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8133,
+        "cer": 0.0368,
+        "confident_share": 0.83,
+        "silent_errors": 0.1205
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.0303,
+        "confident_share": 0.7567,
+        "silent_errors": 0.0881
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.83,
+        "cer": 0.0335,
+        "confident_share": 0.8867,
+        "silent_errors": 0.1278
+      }
+    },
+    "gaussian_noise-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.76,
+        "cer": 0.0487,
+        "confident_share": 0.76,
+        "silent_errors": 0.1447
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8,
+        "cer": 0.04,
+        "confident_share": 0.7333,
+        "silent_errors": 0.0909
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.78,
+        "cer": 0.0438,
+        "confident_share": 0.85,
+        "silent_errors": 0.1412
+      }
+    },
+    "gaussian_noise-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.68,
+        "cer": 0.0795,
+        "confident_share": 0.64,
+        "silent_errors": 0.1667
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8,
+        "cer": 0.0433,
+        "confident_share": 0.6433,
+        "silent_errors": 0.0725
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7567,
+        "cer": 0.0568,
+        "confident_share": 0.7833,
+        "silent_errors": 0.1447
+      }
+    },
+    "gaussian_noise-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.46,
+        "cer": 0.1905,
+        "confident_share": 0.4,
+        "silent_errors": 0.2583
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.6933,
+        "cer": 0.079,
+        "confident_share": 0.5067,
+        "silent_errors": 0.1184
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6333,
+        "cer": 0.1261,
+        "confident_share": 0.61,
+        "silent_errors": 0.2077
+      }
+    },
+    "gaussian_noise-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.12,
+        "cer": 0.4859,
+        "confident_share": 0.1567,
+        "silent_errors": 0.5106
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.4733,
+        "cer": 0.1764,
+        "confident_share": 0.27,
+        "silent_errors": 0.2099
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.3733,
+        "cer": 0.3344,
+        "confident_share": 0.34,
+        "silent_errors": 0.3137
+      }
+    },
+    "shot_noise-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7433,
+        "cer": 0.0547,
+        "confident_share": 0.74,
+        "silent_errors": 0.1306
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.0335,
+        "confident_share": 0.7267,
+        "silent_errors": 0.0872
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8067,
+        "cer": 0.04,
+        "confident_share": 0.8367,
+        "silent_errors": 0.1235
+      }
+    },
+    "shot_noise-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.64,
+        "cer": 0.0963,
+        "confident_share": 0.6367,
+        "silent_errors": 0.178
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.78,
+        "cer": 0.0514,
+        "confident_share": 0.6,
+        "silent_errors": 0.0667
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7433,
+        "cer": 0.0644,
+        "confident_share": 0.76,
+        "silent_errors": 0.1535
+      }
+    },
+    "shot_noise-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.4367,
+        "cer": 0.2067,
+        "confident_share": 0.36,
+        "silent_errors": 0.2407
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.68,
+        "cer": 0.0839,
+        "confident_share": 0.49,
+        "silent_errors": 0.1361
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6067,
+        "cer": 0.1358,
+        "confident_share": 0.5833,
+        "silent_errors": 0.2
+      }
+    },
+    "shot_noise-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.1067,
+        "cer": 0.592,
+        "confident_share": 0.1933,
+        "silent_errors": 0.7414
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.39,
+        "cer": 0.23,
+        "confident_share": 0.2,
+        "silent_errors": 0.2
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.3133,
+        "cer": 0.4242,
+        "confident_share": 0.3333,
+        "silent_errors": 0.5
+      }
+    },
+    "shot_noise-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0233,
+        "cer": 0.7971,
+        "confident_share": 0.25,
+        "silent_errors": 0.9733
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.2333,
+        "cer": 0.375,
+        "confident_share": 0.1,
+        "silent_errors": 0.1
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.18,
+        "cer": 0.6385,
+        "confident_share": 0.3233,
+        "silent_errors": 0.7216
+      }
+    },
+    "impulse_noise-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.4433,
+        "cer": 0.1699,
+        "confident_share": 0.52,
+        "silent_errors": 0.2885
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.78,
+        "cer": 0.0433,
+        "confident_share": 0.67,
+        "silent_errors": 0.0647
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7467,
+        "cer": 0.0639,
+        "confident_share": 0.7767,
+        "silent_errors": 0.133
+      }
+    },
+    "impulse_noise-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.3467,
+        "cer": 0.2522,
+        "confident_share": 0.35,
+        "silent_errors": 0.2857
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7667,
+        "cer": 0.0487,
+        "confident_share": 0.6267,
+        "silent_errors": 0.0638
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7333,
+        "cer": 0.0758,
+        "confident_share": 0.69,
+        "silent_errors": 0.1159
+      }
+    },
+    "impulse_noise-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.24,
+        "cer": 0.335,
+        "confident_share": 0.2433,
+        "silent_errors": 0.3973
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7333,
+        "cer": 0.0584,
+        "confident_share": 0.5767,
+        "silent_errors": 0.1098
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6733,
+        "cer": 0.1098,
+        "confident_share": 0.6333,
+        "silent_errors": 0.1684
+      }
+    },
+    "impulse_noise-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0833,
+        "cer": 0.5162,
+        "confident_share": 0.08,
+        "silent_errors": 0.4583
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.6267,
+        "cer": 0.0952,
+        "confident_share": 0.4167,
+        "silent_errors": 0.104
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.5467,
+        "cer": 0.197,
+        "confident_share": 0.4333,
+        "silent_errors": 0.1308
+      }
+    },
+    "impulse_noise-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0167,
+        "cer": 0.7089,
+        "confident_share": 0.1,
+        "silent_errors": 0.9333
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.4333,
+        "cer": 0.1959,
+        "confident_share": 0.21,
+        "silent_errors": 0.1746
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.3367,
+        "cer": 0.4064,
+        "confident_share": 0.2833,
+        "silent_errors": 0.3882
+      }
+    },
+    "defocus_blur-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8133,
+        "cer": 0.0357,
+        "confident_share": 0.8167,
+        "silent_errors": 0.1224
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.84,
+        "cer": 0.0281,
+        "confident_share": 0.76,
+        "silent_errors": 0.1053
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8233,
+        "cer": 0.0335,
+        "confident_share": 0.88,
+        "silent_errors": 0.1288
+      }
+    },
+    "defocus_blur-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7767,
+        "cer": 0.0433,
+        "confident_share": 0.7533,
+        "silent_errors": 0.146
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8233,
+        "cer": 0.0319,
+        "confident_share": 0.72,
+        "silent_errors": 0.088
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7933,
+        "cer": 0.0373,
+        "confident_share": 0.8533,
+        "silent_errors": 0.1406
+      }
+    },
+    "defocus_blur-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.62,
+        "cer": 0.0801,
+        "confident_share": 0.6567,
+        "silent_errors": 0.2944
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.6933,
+        "cer": 0.0628,
+        "confident_share": 0.4667,
+        "silent_errors": 0.1429
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.66,
+        "cer": 0.0714,
+        "confident_share": 0.7,
+        "silent_errors": 0.2619
+      }
+    },
+    "defocus_blur-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.3733,
+        "cer": 0.164,
+        "confident_share": 0.4067,
+        "silent_errors": 0.5246
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.25,
+        "cer": 0.243,
+        "confident_share": 0.0867,
+        "silent_errors": 0.3846
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.34,
+        "cer": 0.1845,
+        "confident_share": 0.3833,
+        "silent_errors": 0.4957
+      }
+    },
+    "defocus_blur-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.13,
+        "cer": 0.3117,
+        "confident_share": 0.1133,
+        "silent_errors": 0.7353
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.0267,
+        "cer": 0.5341,
+        "confident_share": 0.01,
+        "silent_errors": 0.6667
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.11,
+        "cer": 0.3858,
+        "confident_share": 0.1,
+        "silent_errors": 0.7
+      }
+    },
+    "glass_blur-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8133,
+        "cer": 0.0373,
+        "confident_share": 0.8267,
+        "silent_errors": 0.125
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.0308,
+        "confident_share": 0.75,
+        "silent_errors": 0.0889
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.83,
+        "cer": 0.033,
+        "confident_share": 0.8833,
+        "silent_errors": 0.1208
+      }
+    },
+    "glass_blur-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8033,
+        "cer": 0.0384,
+        "confident_share": 0.75,
+        "silent_errors": 0.1422
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.82,
+        "cer": 0.0319,
+        "confident_share": 0.72,
+        "silent_errors": 0.1065
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8133,
+        "cer": 0.0357,
+        "confident_share": 0.8333,
+        "silent_errors": 0.144
+      }
+    },
+    "glass_blur-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.58,
+        "cer": 0.0866,
+        "confident_share": 0.58,
+        "silent_errors": 0.2816
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7067,
+        "cer": 0.0611,
+        "confident_share": 0.47,
+        "silent_errors": 0.0851
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6367,
+        "cer": 0.072,
+        "confident_share": 0.6733,
+        "silent_errors": 0.2277
+      }
+    },
+    "glass_blur-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.4667,
+        "cer": 0.1185,
+        "confident_share": 0.42,
+        "silent_errors": 0.3571
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.5833,
+        "cer": 0.0882,
+        "confident_share": 0.3733,
+        "silent_errors": 0.1607
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.5133,
+        "cer": 0.1071,
+        "confident_share": 0.5133,
+        "silent_errors": 0.2922
+      }
+    },
+    "glass_blur-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.2533,
+        "cer": 0.2067,
+        "confident_share": 0.2233,
+        "silent_errors": 0.597
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.3,
+        "cer": 0.1943,
+        "confident_share": 0.13,
+        "silent_errors": 0.3077
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.29,
+        "cer": 0.1953,
+        "confident_share": 0.2767,
+        "silent_errors": 0.506
+      }
+    },
+    "motion_blur-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.82,
+        "cer": 0.0341,
+        "confident_share": 0.7867,
+        "silent_errors": 0.1102
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.85,
+        "cer": 0.0281,
+        "confident_share": 0.7433,
+        "silent_errors": 0.0628
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.85,
+        "cer": 0.0292,
+        "confident_share": 0.8633,
+        "silent_errors": 0.1042
+      }
+    },
+    "motion_blur-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.77,
+        "cer": 0.0449,
+        "confident_share": 0.6733,
+        "silent_errors": 0.1188
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8,
+        "cer": 0.0373,
+        "confident_share": 0.66,
+        "silent_errors": 0.0707
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.77,
+        "cer": 0.0427,
+        "confident_share": 0.7667,
+        "silent_errors": 0.1304
+      }
+    },
+    "motion_blur-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.6367,
+        "cer": 0.0801,
+        "confident_share": 0.55,
+        "silent_errors": 0.1697
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.6233,
+        "cer": 0.0758,
+        "confident_share": 0.4567,
+        "silent_errors": 0.1606
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6333,
+        "cer": 0.0763,
+        "confident_share": 0.6433,
+        "silent_errors": 0.2124
+      }
+    },
+    "motion_blur-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.4033,
+        "cer": 0.1553,
+        "confident_share": 0.3033,
+        "silent_errors": 0.3846
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.3833,
+        "cer": 0.1753,
+        "confident_share": 0.1733,
+        "silent_errors": 0.4038
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.3933,
+        "cer": 0.1634,
+        "confident_share": 0.3633,
+        "silent_errors": 0.4312
+      }
+    },
+    "motion_blur-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.2167,
+        "cer": 0.2338,
+        "confident_share": 0.2167,
+        "silent_errors": 0.6308
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.1633,
+        "cer": 0.2792,
+        "confident_share": 0.07,
+        "silent_errors": 0.7619
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.1933,
+        "cer": 0.2489,
+        "confident_share": 0.2433,
+        "silent_errors": 0.6986
+      }
+    },
+    "zoom_blur-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.3767,
+        "cer": 0.1369,
+        "confident_share": 0.49,
+        "silent_errors": 0.5714
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.3,
+        "cer": 0.1726,
+        "confident_share": 0.3067,
+        "silent_errors": 0.6304
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.3167,
+        "cer": 0.1553,
+        "confident_share": 0.5967,
+        "silent_errors": 0.6257
+      }
+    },
+    "zoom_blur-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.1967,
+        "cer": 0.2073,
+        "confident_share": 0.38,
+        "silent_errors": 0.7982
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.0833,
+        "cer": 0.2884,
+        "confident_share": 0.1967,
+        "silent_errors": 0.9492
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.1333,
+        "cer": 0.2446,
+        "confident_share": 0.4633,
+        "silent_errors": 0.8705
+      }
+    },
+    "zoom_blur-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.1,
+        "cer": 0.2906,
+        "confident_share": 0.29,
+        "silent_errors": 0.8851
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.03,
+        "cer": 0.3864,
+        "confident_share": 0.1467,
+        "silent_errors": 1.0
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.0667,
+        "cer": 0.3279,
+        "confident_share": 0.35,
+        "silent_errors": 0.9048
+      }
+    },
+    "zoom_blur-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0467,
+        "cer": 0.3718,
+        "confident_share": 0.2467,
+        "silent_errors": 0.973
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.01,
+        "cer": 0.4794,
+        "confident_share": 0.1367,
+        "silent_errors": 1.0
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.04,
+        "cer": 0.4118,
+        "confident_share": 0.32,
+        "silent_errors": 0.9792
+      }
+    },
+    "zoom_blur-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.02,
+        "cer": 0.4529,
+        "confident_share": 0.2067,
+        "silent_errors": 1.0
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.0067,
+        "cer": 0.54,
+        "confident_share": 0.16,
+        "silent_errors": 1.0
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.02,
+        "cer": 0.4903,
+        "confident_share": 0.2967,
+        "silent_errors": 1.0
+      }
+    },
+    "snow-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.68,
+        "cer": 0.0703,
+        "confident_share": 0.6733,
+        "silent_errors": 0.1881
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.74,
+        "cer": 0.0552,
+        "confident_share": 0.63,
+        "silent_errors": 0.1005
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.73,
+        "cer": 0.0595,
+        "confident_share": 0.76,
+        "silent_errors": 0.1711
+      }
+    },
+    "snow-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.4233,
+        "cer": 0.1688,
+        "confident_share": 0.4567,
+        "silent_errors": 0.3723
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.5033,
+        "cer": 0.158,
+        "confident_share": 0.3833,
+        "silent_errors": 0.2174
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.4967,
+        "cer": 0.1575,
+        "confident_share": 0.4833,
+        "silent_errors": 0.3103
+      }
+    },
+    "snow-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.3433,
+        "cer": 0.2029,
+        "confident_share": 0.3733,
+        "silent_errors": 0.4107
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.42,
+        "cer": 0.1834,
+        "confident_share": 0.2433,
+        "silent_errors": 0.1644
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.42,
+        "cer": 0.1872,
+        "confident_share": 0.38,
+        "silent_errors": 0.3158
+      }
+    },
+    "snow-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.17,
+        "cer": 0.3306,
+        "confident_share": 0.1933,
+        "silent_errors": 0.4655
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.1867,
+        "cer": 0.3252,
+        "confident_share": 0.1433,
+        "silent_errors": 0.3256
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.1767,
+        "cer": 0.329,
+        "confident_share": 0.21,
+        "silent_errors": 0.4286
+      }
+    },
+    "snow-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.1333,
+        "cer": 0.4886,
+        "confident_share": 0.1267,
+        "silent_errors": 0.4737
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.1467,
+        "cer": 0.4778,
+        "confident_share": 0.0633,
+        "silent_errors": 0.2105
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.15,
+        "cer": 0.4746,
+        "confident_share": 0.1067,
+        "silent_errors": 0.2812
+      }
+    },
+    "frost-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.62,
+        "cer": 0.1061,
+        "confident_share": 0.5833,
+        "silent_errors": 0.2057
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7067,
+        "cer": 0.0806,
+        "confident_share": 0.5667,
+        "silent_errors": 0.1059
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6767,
+        "cer": 0.0877,
+        "confident_share": 0.65,
+        "silent_errors": 0.159
+      }
+    },
+    "frost-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.4833,
+        "cer": 0.1656,
+        "confident_share": 0.4867,
+        "silent_errors": 0.2329
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.5767,
+        "cer": 0.1331,
+        "confident_share": 0.4467,
+        "silent_errors": 0.1343
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.54,
+        "cer": 0.1407,
+        "confident_share": 0.54,
+        "silent_errors": 0.2037
+      }
+    },
+    "frost-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.3767,
+        "cer": 0.2197,
+        "confident_share": 0.4067,
+        "silent_errors": 0.3033
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.5067,
+        "cer": 0.1656,
+        "confident_share": 0.39,
+        "silent_errors": 0.1368
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.4733,
+        "cer": 0.1824,
+        "confident_share": 0.46,
+        "silent_errors": 0.2101
+      }
+    },
+    "frost-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.44,
+        "cer": 0.191,
+        "confident_share": 0.42,
+        "silent_errors": 0.3016
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.5033,
+        "cer": 0.1607,
+        "confident_share": 0.3567,
+        "silent_errors": 0.0935
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.4933,
+        "cer": 0.1677,
+        "confident_share": 0.44,
+        "silent_errors": 0.2197
+      }
+    },
+    "frost-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.3133,
+        "cer": 0.2592,
+        "confident_share": 0.3267,
+        "silent_errors": 0.2959
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.4367,
+        "cer": 0.2045,
+        "confident_share": 0.3333,
+        "silent_errors": 0.13
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.4133,
+        "cer": 0.2246,
+        "confident_share": 0.38,
+        "silent_errors": 0.2018
+      }
+    },
+    "fog-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7833,
+        "cer": 0.0427,
+        "confident_share": 0.7033,
+        "silent_errors": 0.109
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.84,
+        "cer": 0.0292,
+        "confident_share": 0.7567,
+        "silent_errors": 0.0881
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8267,
+        "cer": 0.0325,
+        "confident_share": 0.8433,
+        "silent_errors": 0.1225
+      }
+    },
+    "fog-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.74,
+        "cer": 0.0552,
+        "confident_share": 0.64,
+        "silent_errors": 0.1094
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8133,
+        "cer": 0.0325,
+        "confident_share": 0.7433,
+        "silent_errors": 0.0987
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8133,
+        "cer": 0.0352,
+        "confident_share": 0.81,
+        "silent_errors": 0.1235
+      }
+    },
+    "fog-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.6733,
+        "cer": 0.0714,
+        "confident_share": 0.62,
+        "silent_errors": 0.1989
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7967,
+        "cer": 0.0379,
+        "confident_share": 0.71,
+        "silent_errors": 0.0798
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7733,
+        "cer": 0.046,
+        "confident_share": 0.7767,
+        "silent_errors": 0.1245
+      }
+    },
+    "fog-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.5267,
+        "cer": 0.1201,
+        "confident_share": 0.51,
+        "silent_errors": 0.2941
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.69,
+        "cer": 0.0655,
+        "confident_share": 0.62,
+        "silent_errors": 0.129
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.67,
+        "cer": 0.0758,
+        "confident_share": 0.7033,
+        "silent_errors": 0.1991
+      }
+    },
+    "fog-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.2833,
+        "cer": 0.23,
+        "confident_share": 0.2733,
+        "silent_errors": 0.3537
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.5133,
+        "cer": 0.1261,
+        "confident_share": 0.43,
+        "silent_errors": 0.1705
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.5,
+        "cer": 0.1434,
+        "confident_share": 0.4867,
+        "silent_errors": 0.2055
+      }
+    },
+    "brightness-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.83,
+        "cer": 0.0346,
+        "confident_share": 0.8333,
+        "silent_errors": 0.12
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8367,
+        "cer": 0.0298,
+        "confident_share": 0.7767,
+        "silent_errors": 0.0901
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8333,
+        "cer": 0.0325,
+        "confident_share": 0.91,
+        "silent_errors": 0.1209
+      }
+    },
+    "brightness-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8133,
+        "cer": 0.0368,
+        "confident_share": 0.8,
+        "silent_errors": 0.125
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8367,
+        "cer": 0.0308,
+        "confident_share": 0.7667,
+        "silent_errors": 0.0913
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8267,
+        "cer": 0.0335,
+        "confident_share": 0.8733,
+        "silent_errors": 0.126
+      }
+    },
+    "brightness-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7867,
+        "cer": 0.0471,
+        "confident_share": 0.7833,
+        "silent_errors": 0.1191
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.83,
+        "cer": 0.0368,
+        "confident_share": 0.7333,
+        "silent_errors": 0.0773
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8167,
+        "cer": 0.039,
+        "confident_share": 0.8433,
+        "silent_errors": 0.1146
+      }
+    },
+    "brightness-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7633,
+        "cer": 0.0541,
+        "confident_share": 0.75,
+        "silent_errors": 0.1244
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.0373,
+        "confident_share": 0.7067,
+        "silent_errors": 0.0755
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.82,
+        "cer": 0.0406,
+        "confident_share": 0.8133,
+        "silent_errors": 0.1107
+      }
+    },
+    "brightness-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7567,
+        "cer": 0.0579,
+        "confident_share": 0.77,
+        "silent_errors": 0.1472
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.83,
+        "cer": 0.039,
+        "confident_share": 0.7,
+        "silent_errors": 0.0762
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8167,
+        "cer": 0.0422,
+        "confident_share": 0.8167,
+        "silent_errors": 0.1184
+      }
+    },
+    "contrast-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7267,
+        "cer": 0.0557,
+        "confident_share": 0.74,
+        "silent_errors": 0.2207
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8367,
+        "cer": 0.0292,
+        "confident_share": 0.7533,
+        "silent_errors": 0.0796
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.82,
+        "cer": 0.0357,
+        "confident_share": 0.81,
+        "silent_errors": 0.1152
+      }
+    },
+    "contrast-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.6467,
+        "cer": 0.0698,
+        "confident_share": 0.7133,
+        "silent_errors": 0.2897
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8367,
+        "cer": 0.0292,
+        "confident_share": 0.7567,
+        "silent_errors": 0.0793
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8333,
+        "cer": 0.0308,
+        "confident_share": 0.7767,
+        "silent_errors": 0.0944
+      }
+    },
+    "contrast-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.5467,
+        "cer": 0.0936,
+        "confident_share": 0.65,
+        "silent_errors": 0.4205
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.82,
+        "cer": 0.0346,
+        "confident_share": 0.7167,
+        "silent_errors": 0.1023
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.82,
+        "cer": 0.0346,
+        "confident_share": 0.7167,
+        "silent_errors": 0.1023
+      }
+    },
+    "contrast-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.2767,
+        "cer": 0.1742,
+        "confident_share": 0.44,
+        "silent_errors": 0.6591
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.6467,
+        "cer": 0.0676,
+        "confident_share": 0.5867,
+        "silent_errors": 0.25
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6467,
+        "cer": 0.0676,
+        "confident_share": 0.5867,
+        "silent_errors": 0.25
+      }
+    },
+    "contrast-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0333,
+        "cer": 0.4172,
+        "confident_share": 0.18,
+        "silent_errors": 0.9444
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.3433,
+        "cer": 0.1483,
+        "confident_share": 0.3633,
+        "silent_errors": 0.6147
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.3433,
+        "cer": 0.1483,
+        "confident_share": 0.3633,
+        "silent_errors": 0.6147
+      }
+    },
+    "elastic_transform-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.84,
+        "cer": 0.0335,
+        "confident_share": 0.7967,
+        "silent_errors": 0.0921
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8367,
+        "cer": 0.0298,
+        "confident_share": 0.73,
+        "silent_errors": 0.0731
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8467,
+        "cer": 0.0298,
+        "confident_share": 0.8567,
+        "silent_errors": 0.0934
+      }
+    },
+    "elastic_transform-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.81,
+        "cer": 0.0384,
+        "confident_share": 0.8033,
+        "silent_errors": 0.1162
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8233,
+        "cer": 0.0335,
+        "confident_share": 0.7433,
+        "silent_errors": 0.1166
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8233,
+        "cer": 0.0346,
+        "confident_share": 0.8733,
+        "silent_errors": 0.1412
+      }
+    },
+    "elastic_transform-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.78,
+        "cer": 0.0438,
+        "confident_share": 0.77,
+        "silent_errors": 0.1212
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.033,
+        "confident_share": 0.6967,
+        "silent_errors": 0.0718
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.81,
+        "cer": 0.0379,
+        "confident_share": 0.8333,
+        "silent_errors": 0.12
+      }
+    },
+    "elastic_transform-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.78,
+        "cer": 0.046,
+        "confident_share": 0.7367,
+        "silent_errors": 0.1176
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7933,
+        "cer": 0.0406,
+        "confident_share": 0.6967,
+        "silent_errors": 0.1053
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8167,
+        "cer": 0.0395,
+        "confident_share": 0.8267,
+        "silent_errors": 0.1169
+      }
+    },
+    "elastic_transform-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.75,
+        "cer": 0.0514,
+        "confident_share": 0.6567,
+        "silent_errors": 0.1218
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.78,
+        "cer": 0.04,
+        "confident_share": 0.6,
+        "silent_errors": 0.0944
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.78,
+        "cer": 0.0427,
+        "confident_share": 0.7467,
+        "silent_errors": 0.1429
+      }
+    },
+    "pixelate-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8367,
+        "cer": 0.033,
+        "confident_share": 0.8867,
+        "silent_errors": 0.1316
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8367,
+        "cer": 0.0298,
+        "confident_share": 0.7533,
+        "silent_errors": 0.0929
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.84,
+        "cer": 0.0314,
+        "confident_share": 0.9267,
+        "silent_errors": 0.1367
+      }
+    },
+    "pixelate-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8267,
+        "cer": 0.0341,
+        "confident_share": 0.8333,
+        "silent_errors": 0.104
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.84,
+        "cer": 0.0271,
+        "confident_share": 0.7667,
+        "silent_errors": 0.087
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8433,
+        "cer": 0.0298,
+        "confident_share": 0.8867,
+        "silent_errors": 0.1128
+      }
+    },
+    "pixelate-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8133,
+        "cer": 0.0357,
+        "confident_share": 0.82,
+        "silent_errors": 0.1179
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8367,
+        "cer": 0.0287,
+        "confident_share": 0.7433,
+        "silent_errors": 0.0897
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8167,
+        "cer": 0.0346,
+        "confident_share": 0.88,
+        "silent_errors": 0.125
+      }
+    },
+    "pixelate-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.82,
+        "cer": 0.0357,
+        "confident_share": 0.7967,
+        "silent_errors": 0.1088
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.0298,
+        "confident_share": 0.7367,
+        "silent_errors": 0.095
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.82,
+        "cer": 0.0325,
+        "confident_share": 0.8733,
+        "silent_errors": 0.126
+      }
+    },
+    "pixelate-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7967,
+        "cer": 0.0395,
+        "confident_share": 0.7667,
+        "silent_errors": 0.1174
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.0314,
+        "confident_share": 0.69,
+        "silent_errors": 0.0821
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8167,
+        "cer": 0.0368,
+        "confident_share": 0.83,
+        "silent_errors": 0.1165
+      }
+    },
+    "jpeg_compression-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8433,
+        "cer": 0.0319,
+        "confident_share": 0.83,
+        "silent_errors": 0.1165
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.84,
+        "cer": 0.0292,
+        "confident_share": 0.7333,
+        "silent_errors": 0.0864
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.85,
+        "cer": 0.0308,
+        "confident_share": 0.8867,
+        "silent_errors": 0.1203
+      }
+    },
+    "jpeg_compression-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.83,
+        "cer": 0.0341,
+        "confident_share": 0.83,
+        "silent_errors": 0.1245
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8233,
+        "cer": 0.0325,
+        "confident_share": 0.7233,
+        "silent_errors": 0.0783
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8367,
+        "cer": 0.033,
+        "confident_share": 0.89,
+        "silent_errors": 0.1311
+      }
+    },
+    "jpeg_compression-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8133,
+        "cer": 0.0363,
+        "confident_share": 0.8333,
+        "silent_errors": 0.128
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8267,
+        "cer": 0.0319,
+        "confident_share": 0.74,
+        "silent_errors": 0.0766
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.83,
+        "cer": 0.0325,
+        "confident_share": 0.88,
+        "silent_errors": 0.1288
+      }
+    },
+    "jpeg_compression-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.83,
+        "cer": 0.0346,
+        "confident_share": 0.7833,
+        "silent_errors": 0.1106
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.83,
+        "cer": 0.0319,
+        "confident_share": 0.73,
+        "silent_errors": 0.0913
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8267,
+        "cer": 0.0352,
+        "confident_share": 0.86,
+        "silent_errors": 0.1279
+      }
+    },
+    "jpeg_compression-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.84,
+        "cer": 0.0335,
+        "confident_share": 0.8,
+        "silent_errors": 0.1083
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8433,
+        "cer": 0.0303,
+        "confident_share": 0.73,
+        "silent_errors": 0.0776
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8467,
+        "cer": 0.0319,
+        "confident_share": 0.8567,
+        "silent_errors": 0.1167
+      }
+    },
+    "speckle_noise-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.76,
+        "cer": 0.0574,
+        "confident_share": 0.7433,
+        "silent_errors": 0.13
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8233,
+        "cer": 0.0363,
+        "confident_share": 0.6967,
+        "silent_errors": 0.0766
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8033,
+        "cer": 0.0444,
+        "confident_share": 0.82,
+        "silent_errors": 0.1301
+      }
+    },
+    "speckle_noise-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.6567,
+        "cer": 0.0974,
+        "confident_share": 0.6267,
+        "silent_errors": 0.1755
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7767,
+        "cer": 0.0503,
+        "confident_share": 0.6133,
+        "silent_errors": 0.087
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.73,
+        "cer": 0.0758,
+        "confident_share": 0.7767,
+        "silent_errors": 0.1588
+      }
+    },
+    "speckle_noise-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.17,
+        "cer": 0.4221,
+        "confident_share": 0.23,
+        "silent_errors": 0.5217
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.5467,
+        "cer": 0.1412,
+        "confident_share": 0.3567,
+        "silent_errors": 0.1682
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.4633,
+        "cer": 0.2635,
+        "confident_share": 0.4433,
+        "silent_errors": 0.3083
+      }
+    },
+    "speckle_noise-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0567,
+        "cer": 0.6732,
+        "confident_share": 0.21,
+        "silent_errors": 0.8571
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.3633,
+        "cer": 0.2608,
+        "confident_share": 0.18,
+        "silent_errors": 0.1667
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.2833,
+        "cer": 0.4908,
+        "confident_share": 0.3333,
+        "silent_errors": 0.54
+      }
+    },
+    "speckle_noise-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.01,
+        "cer": 0.8826,
+        "confident_share": 0.4033,
+        "silent_errors": 0.9835
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.14,
+        "cer": 0.4784,
+        "confident_share": 0.1033,
+        "silent_errors": 0.2581
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.1133,
+        "cer": 0.776,
+        "confident_share": 0.48,
+        "silent_errors": 0.8403
+      }
+    },
+    "gaussian_blur-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8367,
+        "cer": 0.0325,
+        "confident_share": 0.8533,
+        "silent_errors": 0.1211
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8433,
+        "cer": 0.0281,
+        "confident_share": 0.7667,
+        "silent_errors": 0.0913
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8433,
+        "cer": 0.0303,
+        "confident_share": 0.9,
+        "silent_errors": 0.1185
+      }
+    },
+    "gaussian_blur-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7867,
+        "cer": 0.0411,
+        "confident_share": 0.7767,
+        "silent_errors": 0.1373
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.83,
+        "cer": 0.0303,
+        "confident_share": 0.7467,
+        "silent_errors": 0.0848
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8133,
+        "cer": 0.0346,
+        "confident_share": 0.8667,
+        "silent_errors": 0.1269
+      }
+    },
+    "gaussian_blur-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7267,
+        "cer": 0.0541,
+        "confident_share": 0.69,
+        "silent_errors": 0.2077
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.79,
+        "cer": 0.0384,
+        "confident_share": 0.65,
+        "silent_errors": 0.1231
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7567,
+        "cer": 0.0465,
+        "confident_share": 0.8067,
+        "silent_errors": 0.1777
+      }
+    },
+    "gaussian_blur-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.59,
+        "cer": 0.0866,
+        "confident_share": 0.6233,
+        "silent_errors": 0.3316
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.67,
+        "cer": 0.066,
+        "confident_share": 0.4867,
+        "silent_errors": 0.1438
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.6267,
+        "cer": 0.0768,
+        "confident_share": 0.7,
+        "silent_errors": 0.2762
+      }
+    },
+    "gaussian_blur-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.24,
+        "cer": 0.2256,
+        "confident_share": 0.29,
+        "silent_errors": 0.6897
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.25,
+        "cer": 0.2321,
+        "confident_share": 0.1367,
+        "silent_errors": 0.4146
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.2667,
+        "cer": 0.2246,
+        "confident_share": 0.2667,
+        "silent_errors": 0.5625
+      }
+    },
+    "spatter-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8367,
+        "cer": 0.0325,
+        "confident_share": 0.8467,
+        "silent_errors": 0.1181
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8467,
+        "cer": 0.0276,
+        "confident_share": 0.75,
+        "silent_errors": 0.0844
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.85,
+        "cer": 0.0298,
+        "confident_share": 0.89,
+        "silent_errors": 0.1273
+      }
+    },
+    "spatter-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.82,
+        "cer": 0.0373,
+        "confident_share": 0.8067,
+        "silent_errors": 0.1157
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.81,
+        "cer": 0.0341,
+        "confident_share": 0.7667,
+        "silent_errors": 0.1217
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.81,
+        "cer": 0.0363,
+        "confident_share": 0.9033,
+        "silent_errors": 0.1513
+      }
+    },
+    "spatter-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8,
+        "cer": 0.039,
+        "confident_share": 0.76,
+        "silent_errors": 0.114
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8167,
+        "cer": 0.0341,
+        "confident_share": 0.7433,
+        "silent_errors": 0.0987
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.8,
+        "cer": 0.039,
+        "confident_share": 0.8433,
+        "silent_errors": 0.1304
+      }
+    },
+    "spatter-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0,
+        "cer": 0.8869,
+        "confident_share": 0.0233,
+        "silent_errors": 1.0
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.0067,
+        "cer": 0.8555,
+        "confident_share": 0.0,
+        "silent_errors": 0.0
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.0067,
+        "cer": 0.8761,
+        "confident_share": 0.0233,
+        "silent_errors": 1.0
+      }
+    },
+    "spatter-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.0,
+        "cer": 0.8642,
+        "confident_share": 0.0533,
+        "silent_errors": 1.0
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.0,
+        "cer": 0.8766,
+        "confident_share": 0.0033,
+        "silent_errors": 1.0
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.0,
+        "cer": 0.8609,
+        "confident_share": 0.0567,
+        "silent_errors": 1.0
+      }
+    },
+    "saturate-1": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7667,
+        "cer": 0.0471,
+        "confident_share": 0.7767,
+        "silent_errors": 0.176
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8333,
+        "cer": 0.0314,
+        "confident_share": 0.7067,
+        "silent_errors": 0.0849
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.81,
+        "cer": 0.0379,
+        "confident_share": 0.8533,
+        "silent_errors": 0.1523
+      }
+    },
+    "saturate-2": {
+      "digit-crnn-v4": {
+        "exact_match": 0.7033,
+        "cer": 0.0633,
+        "confident_share": 0.72,
+        "silent_errors": 0.2083
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7967,
+        "cer": 0.0395,
+        "confident_share": 0.66,
+        "silent_errors": 0.096
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7667,
+        "cer": 0.0482,
+        "confident_share": 0.7867,
+        "silent_errors": 0.1568
+      }
+    },
+    "saturate-3": {
+      "digit-crnn-v4": {
+        "exact_match": 0.83,
+        "cer": 0.0341,
+        "confident_share": 0.88,
+        "silent_errors": 0.1174
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.8533,
+        "cer": 0.0271,
+        "confident_share": 0.7467,
+        "silent_errors": 0.0848
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.84,
+        "cer": 0.0314,
+        "confident_share": 0.9167,
+        "silent_errors": 0.1236
+      }
+    },
+    "saturate-4": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8267,
+        "cer": 0.0363,
+        "confident_share": 0.8367,
+        "silent_errors": 0.1235
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.83,
+        "cer": 0.0314,
+        "confident_share": 0.7467,
+        "silent_errors": 0.1071
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.82,
+        "cer": 0.0346,
+        "confident_share": 0.9,
+        "silent_errors": 0.1407
+      }
+    },
+    "saturate-5": {
+      "digit-crnn-v4": {
+        "exact_match": 0.8067,
+        "cer": 0.0395,
+        "confident_share": 0.79,
+        "silent_errors": 0.1392
+      },
+      "digit-crnn-v5b": {
+        "exact_match": 0.7867,
+        "cer": 0.04,
+        "confident_share": 0.6967,
+        "silent_errors": 0.1244
+      },
+      "two-model (v5b + v4)": {
+        "exact_match": 0.7967,
+        "cer": 0.0406,
+        "confident_share": 0.86,
+        "silent_errors": 0.1589
+      }
+    }
+  },
+  "note": "ORAND-CAR-2014 test parts (CC BY-NC-ND 4.0, evaluation only); ImageNet-C corruptions via the imagecorruptions package on CVL strings by writers absent from CVL training parts, disjoint from the strings the two-model rule was tuned on; digits-only decoding; PaddleOCR read the checks in a separate run with the same images and is left out of the corruptions (slowest)"
+}

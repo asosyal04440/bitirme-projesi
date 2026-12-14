@@ -903,7 +903,7 @@ fn process_inonu_form(extraction: StructuredPageExtraction) -> (TestRepository, 
     repository.insert(
         ExamSession::new("session-1", Some(1))
             .unwrap()
-            .with_allocation_rule(OutcomeAllocationRule::SingleOutcomeImpliesFullWeight),
+            .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight),
     );
     let instrumentation = NoopInstrumentation;
     let page = ProcessExamPage::new(
@@ -1028,7 +1028,7 @@ fn process_with_roster(extraction: StructuredPageExtraction) -> (TestRepository,
     repository.insert(
         ExamSession::new("session-1", Some(1))
             .unwrap()
-            .with_allocation_rule(OutcomeAllocationRule::SingleOutcomeImpliesFullWeight),
+            .with_allocation_rule(OutcomeAllocationRule::UnweightedOutcomesGetFullWeight),
     );
     let instrumentation = NoopInstrumentation;
     let page = ProcessExamPage::new(

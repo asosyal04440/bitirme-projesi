@@ -70,7 +70,8 @@ pub enum ImportWarning {
     /// could not be read); its score cannot reach any PÇ until the
     /// instructor fills it in.
     MissingOutcome(QuestionId),
-    /// Several PÇ without weights: the instructor must split the points.
+    /// Several PÇ without weights: the question counts in full towards each
+    /// (told to the instructor, nothing to fill in).
     UnweightedOutcomes(QuestionId),
     /// A numbered question in the text that the table does not list.
     QuestionNotInTable(QuestionId),
@@ -116,15 +117,23 @@ impl ImportedExam {
         let mut x = left;
         let header = &table.rows[label_row];
         let widths = cell_widths(table, header);
+        // A label may number several questions (`(S3,S4)-PÇ3`) or a cell hold
+        // two labels; the form's question columns are equally wide, so such a
+        // cell is shared out evenly.
+        let mut labelled = Vec::new();
         for (cell, width) in header.iter().zip(&widths) {
-            let column = ColumnSpan {
-                left_twips: x,
-                width_twips: *width,
-            };
+            let labels = parse_mapping(&cell.text());
+            let share = *width / labels.len().max(1) as u32;
+            for (index, label) in labels.into_iter().enumerate() {
+                let column = ColumnSpan {
+                    left_twips: x + share * index as u32,
+                    width_twips: share,
+                };
+                labelled.push((label, column));
+            }
             x += width;
-            let Some((printed_id, outcomes)) = parse_mapping(&cell.text()) else {
-                continue;
-            };
+        }
+        for ((printed_id, outcomes), column) in labelled {
             let id = QuestionId::new(&printed_id)
                 .map_err(|e| ImportError::Incomplete(format!("{printed_id}: {e}")))?;
             let (maximum_score, maximum_source) = match texts.iter().find(|q| q.id == id) {
@@ -201,8 +210,8 @@ impl ImportedExam {
         self
     }
 
-    /// The domain exam. A question with a single PÇ carries its full weight;
-    /// one with several unweighted PÇ gets no allocation and stays in review.
+    /// The domain exam. The form prints no weights, so a question counts in
+    /// full towards each of its PÇ, one or several.
     pub fn to_exam(&self, exam_id: &str, title: &str) -> Result<Exam, ImportError> {
         let mut outcomes: Vec<LearningOutcomeId> = Vec::new();
         let mut questions = Vec::new();
@@ -215,11 +224,14 @@ impl ImportedExam {
                     outcomes.push(outcome.clone());
                 }
             }
-            let allocations = match q.outcomes.as_slice() {
-                [only] => vec![OutcomeAllocation::new(only.clone(), 10_000)
-                    .map_err(|e| ImportError::Incomplete(e.to_string()))?],
-                _ => Vec::new(),
-            };
+            // The form prints no weights: the question counts in full towards
+            // each of its PÇ (`OutcomeAllocationRule::UnweightedOutcomesGetFullWeight`).
+            let allocations = q
+                .outcomes
+                .iter()
+                .map(|outcome| OutcomeAllocation::new(outcome.clone(), 10_000))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| ImportError::Incomplete(e.to_string()))?;
             questions.push(
                 Question::new(q.id.clone(), maximum, allocations)
                     .map_err(|e| ImportError::Incomplete(e.to_string()))?,
@@ -271,23 +283,67 @@ fn cell_widths(table: &Table, row: &[docx::Cell]) -> Vec<u32> {
         .collect()
 }
 
-/// `(S1)- PÇ2` → (`S1`, [`PÇ2`]); `(S3)-PÇ1,PÇ4` → (`S3`, [`PÇ1`, `PÇ4`]).
-fn parse_mapping(text: &str) -> Option<(String, Vec<LearningOutcomeId>)> {
-    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    let (question, outcomes) = compact.split_once('-')?;
-    let question = question.trim_matches(|c| c == '(' || c == ')');
-    let digits_at = question.find(|c: char| c.is_ascii_digit())?;
-    if !question[..digits_at].eq_ignore_ascii_case("s")
-        || !question[digits_at..].chars().all(|c| c.is_ascii_digit())
-    {
-        return None;
+/// The labels of one header cell, each a question and its PÇ:
+/// `(S1)- PÇ2` → `S1`: `PÇ2`; `(S3)-PÇ1,PÇ4` and `(S3)-PÇ1,4` → `S3`: `PÇ1`,
+/// `PÇ4`; `(S3,S4)-PÇ3` → `S3`: `PÇ3` and `S4`: `PÇ3`; `(S1)-PÇ2 (S2)-PÇ1` →
+/// two labels. A question without a PÇ is left out.
+fn parse_mapping(text: &str) -> Vec<(String, Vec<LearningOutcomeId>)> {
+    let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut labels = Vec::new();
+    let mut questions: Vec<String> = Vec::new();
+    let mut outcomes: Vec<LearningOutcomeId> = Vec::new();
+    let mut prefix = String::new();
+    let mut flush = |questions: &mut Vec<String>, outcomes: &mut Vec<LearningOutcomeId>| {
+        if !outcomes.is_empty() {
+            for question in questions.drain(..) {
+                labels.push((question, outcomes.clone()));
+            }
+        }
+        questions.clear();
+        outcomes.clear();
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        // A token: letters, then digits (`S3`, `PÇ12`, a bare `4`).
+        let start = i;
+        while i < chars.len() && chars[i].is_alphabetic() {
+            i += 1;
+        }
+        let letters: String = chars[start..i].iter().collect();
+        let digits_start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        let digits: String = chars[digits_start..i].iter().collect();
+        if i == start {
+            i += 1; // a separator
+            continue;
+        }
+        if digits.is_empty() {
+            continue;
+        }
+        if fold(&letters) == "s" {
+            // A question after a PÇ list starts the next label.
+            if !questions.is_empty() && !outcomes.is_empty() {
+                flush(&mut questions, &mut outcomes);
+            }
+            questions.push(format!("{letters}{digits}"));
+        } else {
+            if !letters.is_empty() {
+                prefix = letters;
+            }
+            if prefix.is_empty() {
+                continue;
+            }
+            if let Ok(outcome) = LearningOutcomeId::new(format!("{prefix}{digits}")) {
+                if !outcomes.contains(&outcome) {
+                    outcomes.push(outcome);
+                }
+            }
+        }
     }
-    let outcomes: Vec<LearningOutcomeId> = outcomes
-        .split([',', ';', '/', '+'])
-        .filter(|o| !o.is_empty())
-        .filter_map(|o| LearningOutcomeId::new(o).ok())
-        .collect();
-    (!outcomes.is_empty()).then(|| (question.to_owned(), outcomes))
+    flush(&mut questions, &mut outcomes);
+    labels
 }
 
 struct QuestionText {
@@ -568,12 +624,34 @@ mod tests {
 
     #[test]
     fn mapping_cells_give_question_and_outcomes() {
-        let (id, outcomes) = parse_mapping("(S1)- PÇ2").unwrap();
-        assert_eq!(id, "S1");
-        assert_eq!(outcomes, vec![LearningOutcomeId::new("PÇ2").unwrap()]);
-        let (_, many) = parse_mapping("(S3)-PÇ1, PÇ4").unwrap();
-        assert_eq!(many.len(), 2);
-        assert!(parse_mapping("Soru-PÇ İlişkisi").is_none());
+        let labels = |text: &str| -> Vec<(String, Vec<String>)> {
+            parse_mapping(text)
+                .into_iter()
+                .map(|(q, o)| (q, o.iter().map(|o| o.as_str().to_owned()).collect()))
+                .collect()
+        };
+        let one = |q: &str, o: &[&str]| (q.to_owned(), o.iter().map(|o| o.to_string()).collect());
+        assert_eq!(labels("(S1)- PÇ2"), [one("S1", &["PÇ2"])]);
+        // A question with several PÇ, also written short or the other way round.
+        for text in [
+            "(S3)-PÇ1, PÇ4",
+            "(S3)-PÇ1,4",
+            "(S3) - PÇ1 / PÇ4",
+            "PÇ1,PÇ4 (S3)",
+        ] {
+            assert_eq!(labels(text), [one("S3", &["PÇ1", "PÇ4"])], "{text}");
+        }
+        // One PÇ for several questions, and two labels in one cell.
+        assert_eq!(
+            labels("(S3,S4)-PÇ3"),
+            [one("S3", &["PÇ3"]), one("S4", &["PÇ3"])]
+        );
+        assert_eq!(
+            labels("(S1)-PÇ2 (S2)-PÇ1,PÇ3"),
+            [one("S1", &["PÇ2"]), one("S2", &["PÇ1", "PÇ3"])]
+        );
+        assert!(labels("Soru-PÇ İlişkisi").is_empty());
+        assert!(labels("(S5)").is_empty());
     }
 
     #[test]
