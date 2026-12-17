@@ -641,6 +641,12 @@ mod tests {
         ] {
             assert_eq!(labels(text), [one("S3", &["PÇ1", "PÇ4"])], "{text}");
         }
+        // The midterm form joins them with hyphens, wrapped over two lines.
+        assert_eq!(labels("(S1) PÇ1-PÇ11"), [one("S1", &["PÇ1", "PÇ11"])]);
+        assert_eq!(
+            labels("(S4) PÇ2-PÇ5-\nPÇ11"),
+            [one("S4", &["PÇ2", "PÇ5", "PÇ11"])]
+        );
         // One PÇ for several questions, and two labels in one cell.
         assert_eq!(
             labels("(S3,S4)-PÇ3"),

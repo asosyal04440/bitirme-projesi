@@ -310,6 +310,10 @@ fn exams_with_other_numbers_of_questions_are_recognised() {
         .to_rgb8();
         let located = template.locate(&photo, None);
         assert!(located.found(), "{name}: {}", located.registration_score);
+        eprintln!(
+            "DBG {name} rows {:?}",
+            table_rows_in(&template, &photo, &located)
+        );
         let detected = detect_exam(&template, &printed, &photo, &located).unwrap();
         let expected: Vec<(String, Vec<String>)> = label["outcomes"]
             .as_array()
@@ -350,4 +354,38 @@ fn exams_with_other_numbers_of_questions_are_recognised() {
             "{name}"
         );
     }
+}
+
+/// What the reader makes of a photo of a real sheet, printed for inspection:
+/// `PHOTO=<jpg> cargo test --release -p exam-infrastructure --test exam_detection
+/// detect_from_photo -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs a photo; run on demand"]
+fn detect_from_photo() {
+    let path = std::env::var("PHOTO").expect("PHOTO=<jpg>");
+    let photo = image::open(path).unwrap().to_rgb8();
+    let template = template();
+    let started = std::time::Instant::now();
+    let located = template.locate(&photo, None);
+    println!("located: {} ({:?})", located.found(), started.elapsed());
+    println!("template rows: {:?}", template.table_rows());
+    println!(
+        "found rows: {:?}",
+        table_rows_in(&template, &photo, &located)
+    );
+    println!("lines: {:?}", table_lines(&template, &photo, &located));
+    match detect_exam(&template, &printed(), &photo, &located) {
+        Ok(exam) => {
+            println!("metadata: {:?}", exam.metadata);
+            for q in &exam.questions {
+                println!(
+                    "  {} -> {:?} outcomes {:?} max {:?}",
+                    q.printed_id, q.id, q.outcomes, q.maximum_score
+                );
+            }
+            println!("warnings: {:?}", exam.warnings);
+        }
+        Err(e) => println!("detect failed: {e}"),
+    }
+    println!("total {:?}", started.elapsed());
 }

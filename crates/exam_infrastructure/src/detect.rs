@@ -93,9 +93,10 @@ pub fn detect_exam(
     let mut rects: Vec<Rect> = table
         .mapping
         .windows(2)
-        .map(|pair| Rect {
+        .zip(&table.mapping_shift)
+        .map(|(pair, shift)| Rect {
             x: pair[0],
-            y: rows.mapping.0,
+            y: rows.mapping.0 + shift,
             width: pair[1] - pair[0],
             height: rows.mapping.1,
         })
@@ -125,6 +126,14 @@ pub fn detect_exam(
         .collect();
     let crops: Vec<RgbImage> = cuts.iter().map(tighten).collect();
     let mut texts = read_all(text, &crops)?;
+    // A label too long for its cell is printed on two lines (`PÇ2-PÇ5-` over
+    // `PÇ11`); the reader takes one line at a time.
+    for (index, label) in texts.iter_mut().take(label_count).enumerate() {
+        let lines = text_lines(&cuts[index]);
+        if lines.len() > 1 {
+            *label = read_all(text, &lines)?.concat();
+        }
+    }
     // A label that did not read is read again from the untrimmed cell: the
     // mapping row is one line of text that fills its height, and trimming it
     // to the ink can cut the brackets or the first letter.
@@ -309,6 +318,56 @@ fn tighten(crop: &RgbImage) -> RgbImage {
     .to_image()
 }
 
+/// The lines of text in a crop, each tightened to its ink, top to bottom; one
+/// crop when it holds one line. A band much lower than the tallest (a
+/// cedilla, a speck) is not a line of its own.
+fn text_lines(crop: &RgbImage) -> Vec<RgbImage> {
+    let (w, h) = (crop.width() as usize, crop.height() as usize);
+    let values: Vec<f32> = crop
+        .pixels()
+        .map(|p| f32::from(p[0].max(p[1]).max(p[2])))
+        .collect();
+    let mut sorted = values.clone();
+    sorted.sort_by(f32::total_cmp);
+    let paper = sorted[(sorted.len() * 9) / 10].max(1.0);
+    let ink = |x: usize, y: usize| values[y * w + x] < paper * 0.75;
+    let border_col: Vec<bool> = (0..w)
+        .map(|x| (0..h).filter(|&y| ink(x, y)).count() > h * 7 / 10)
+        .collect();
+    let text_row: Vec<bool> = (0..h)
+        .map(|y| {
+            let count = (0..w).filter(|&x| ink(x, y) && !border_col[x]).count();
+            count > 0 && count <= w * 7 / 10
+        })
+        .collect();
+    let mut bands: Vec<(usize, usize)> = Vec::new();
+    for (y, &is_text) in text_row.iter().enumerate() {
+        if !is_text {
+            continue;
+        }
+        match bands.last_mut() {
+            Some((_, end)) if y <= *end + 1 => *end = y,
+            _ => bands.push((y, y)),
+        }
+    }
+    let tallest = bands.iter().map(|(a, b)| b - a + 1).max().unwrap_or(0);
+    bands.retain(|(a, b)| (b - a + 1) * 5 >= tallest * 2);
+    if bands.len() < 2 {
+        return vec![tighten(crop)];
+    }
+    bands
+        .iter()
+        .map(|&(a, b)| {
+            let margin = (b - a + 1) * 3 / 10 + 1;
+            let (y0, y1) = (a.saturating_sub(margin), (b + margin).min(h - 1));
+            let line =
+                image::imageops::crop_imm(crop, 0, y0 as u32, w as u32, (y1 - y0 + 1) as u32)
+                    .to_image();
+            tighten(&line)
+        })
+        .collect()
+}
+
 /// The `Soru-PÇ` table of a sheet: where its rows are and where its cells are,
 /// left to right, in template pixels.
 #[derive(Debug, Clone, PartialEq)]
@@ -321,6 +380,10 @@ pub struct TableLines {
     pub mapping: Vec<f64>,
     /// The score row's cells: one per question.
     pub score: Vec<f64>,
+    /// How much lower than `rows` says the mapping row lies over each of its
+    /// cells, in template pixels: a slightly turned or curved sheet puts the
+    /// right end of the table a few pixels off the left.
+    pub mapping_shift: Vec<f64>,
 }
 
 /// How far above and below the template's table, as a share of one table
@@ -329,8 +392,14 @@ const ROWS_REACH: f64 = 0.22;
 /// Share of the table's width a row must be printed in to be one of the
 /// table's lines.
 const ROW_COVERAGE: f32 = 0.25;
+/// Share of the mapping row's line samples that must be dark where a score
+/// row line is for the mapping row to print it too (a label over two questions
+/// leaves the paper there blank but for a stroke or two).
+const MAPPING_LINE: f32 = 0.5;
 /// Rows of the band a line may be split over.
 const LINE_MERGE: usize = 2;
+/// Samples on either side a row line must be the strongest within.
+const ROW_PEAK_REACH: usize = 2;
 /// Samples per template pixel when the rows are looked for: they are tens of
 /// pixels tall, and a camera frame must not spend more than this on them.
 const ROWS_SCALE: f64 = 0.5;
@@ -391,98 +460,122 @@ pub fn table_rows_in(
         .collect();
     // A printed line runs across its table: the longest dark run of a row, as a
     // share of the band. Text makes many short runs, a line one long run.
-    let runs: Vec<f32> = (0..bh)
-        .map(|y| {
-            let paper = paper[y];
-            let (mut longest, mut current, mut gap) = (0usize, 0usize, 0usize);
-            for x in 0..bw {
-                if values[y * bw + x] < paper * FAINT {
-                    current += gap + 1;
+    let run_of = |y: usize, rows: std::ops::Range<usize>| -> f32 {
+        let paper = paper[y];
+        let (mut longest, mut current, mut gap) = (0usize, 0usize, 0usize);
+        for x in 0..bw {
+            let value = rows
+                .clone()
+                .map(|r| values[r * bw + x])
+                .fold(f32::MAX, f32::min);
+            if value < paper * FAINT {
+                current += gap + 1;
+                gap = 0;
+            } else {
+                gap += 1;
+                if gap > 2 * (1.0 / ROWS_SCALE) as usize {
+                    longest = longest.max(current);
+                    current = 0;
                     gap = 0;
-                } else {
-                    gap += 1;
-                    if gap > 2 * (1.0 / ROWS_SCALE) as usize {
-                        longest = longest.max(current);
-                        current = 0;
-                        gap = 0;
-                    }
                 }
             }
-            longest.max(current) as f32 / bw as f32
-        })
-        .collect();
-    let lines: Vec<(usize, f32)> = peaks(&runs, ROW_COVERAGE, LINE_MERGE)
-        .into_iter()
-        .map(|sample| (sample, runs[sample]))
-        .collect();
+        }
+        longest.max(current) as f32 / bw as f32
+    };
     // The table's own lines are four in a row, as wide as each other and with
     // the heights the form gives its rows (the header table above has lines
     // too, of other heights).
     let expected_heights = [expected.mapping.1, expected.score.1, expected.total.1];
     let y = |sample: usize| top + (sample as f64 + 0.5) / ROWS_SCALE;
-    let mut candidates: Vec<(f64, [usize; 4])> = Vec::new();
-    for (a, &(first, run_first)) in lines.iter().enumerate() {
-        for (b, &(second, run_second)) in lines.iter().enumerate().skip(a + 1) {
-            for (c, &(third, run_third)) in lines.iter().enumerate().skip(b + 1) {
-                for (d, &(last, run_last)) in lines.iter().enumerate().skip(c + 1) {
-                    let widths = [run_first, run_second, run_third, run_last];
-                    let widest = widths.iter().copied().fold(0.0_f32, f32::max);
-                    let narrowest = widths.iter().copied().fold(1.0_f32, f32::min);
-                    if widest > narrowest * 2.2 {
-                        continue;
+    let block_in = |lines: &[(usize, f32)]| -> Option<[usize; 4]> {
+        let mut candidates: Vec<(f64, [usize; 4])> = Vec::new();
+        for (a, &(first, run_first)) in lines.iter().enumerate() {
+            for (b, &(second, run_second)) in lines.iter().enumerate().skip(a + 1) {
+                for (c, &(third, run_third)) in lines.iter().enumerate().skip(b + 1) {
+                    for (d, &(last, run_last)) in lines.iter().enumerate().skip(c + 1) {
+                        // The table's top line may also be the bottom of the box above
+                        // it (the rules box on the midterm form) and run across the
+                        // page; the other three are the table's alone.
+                        let widths = [run_second, run_third, run_last];
+                        let widest = widths.iter().copied().fold(0.0_f32, f32::max);
+                        let narrowest = widths.iter().copied().fold(1.0_f32, f32::min);
+                        if widest > narrowest * 2.2 || run_first < narrowest * 0.5 {
+                            continue;
+                        }
+                        let heights = [
+                            y(second) - y(first),
+                            y(third) - y(second),
+                            y(last) - y(third),
+                        ];
+                        let ratios: Vec<f64> = heights
+                            .iter()
+                            .zip(&expected_heights)
+                            .map(|(h, t)| h / t)
+                            .collect();
+                        if !ratios.iter().all(|r| (0.6..=1.7).contains(r)) {
+                            continue;
+                        }
+                        // The lines of one table are about as wide as each other (one cut
+                        // short by handwriting still is its line), and narrower than the
+                        // page-wide rules of the header above.
+                        let score: f64 = ratios.iter().map(|r| r.ln().abs()).sum::<f64>()
+                            + f64::from(widest / narrowest.max(0.001)).ln()
+                            + f64::from(widest);
+                        candidates.push((score, [a, b, c, d]));
                     }
-                    let heights = [
-                        y(second) - y(first),
-                        y(third) - y(second),
-                        y(last) - y(third),
-                    ];
-                    let ratios: Vec<f64> = heights
-                        .iter()
-                        .zip(&expected_heights)
-                        .map(|(h, t)| h / t)
-                        .collect();
-                    if !ratios.iter().all(|r| (0.6..=1.7).contains(r)) {
-                        continue;
-                    }
-                    // The lines of one table are about as wide as each other (one cut
-                    // short by handwriting still is its line), and narrower than the
-                    // page-wide rules of the header above.
-                    let score: f64 = ratios.iter().map(|r| r.ln().abs()).sum::<f64>()
-                        + f64::from(widest / narrowest.max(0.001)).ln()
-                        + f64::from(widest);
-                    candidates.push((score, [a, b, c, d]));
                 }
             }
         }
-    }
-    candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
-    // A block whose lines do not have the table's shape is not the table: the
-    // template's rows are better than a guess (the header's rules are also
-    // three rows tall, but their lines are the page's, not the table's).
-    candidates.retain(|(score, _)| *score <= MAX_ROW_SCORE);
-    // Where the template prints the table is checked first: a block of lines
-    // there is the table, even when another block elsewhere (the rules, a
-    // box drawn by hand) happens to have a tidier shape. The table is taken
-    // from elsewhere only when nothing table-like is where it should be.
-    let at_home = |block: &[usize; 4]| (y(lines[block[1]].0) - expected.score.0).abs() <= ROWS_HOME;
-    // A table elsewhere must also show the form's label column (`Soru-PÇ
-    // İlişkisi`, `Puan:`, `Not:`) beside it: the header's rules and the question
-    // box below have lines of the table's shape too, but not those labels.
-    let labelled = |block: &[usize; 4]| {
-        label_likeness(
-            template,
-            photo,
-            &to_photo,
-            y(lines[block[0]].0),
-            y(lines[block[3]].0),
-        ) >= LABEL_LIKENESS
+        candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // A block whose lines do not have the table's shape is not the table: the
+        // template's rows are better than a guess (the header's rules are also
+        // three rows tall, but their lines are the page's, not the table's).
+        candidates.retain(|(score, _)| *score <= MAX_ROW_SCORE);
+        // Where the template prints the table is checked first: a block of lines
+        // there is the table, even when another block elsewhere (the rules, a
+        // box drawn by hand) happens to have a tidier shape. The table is taken
+        // from elsewhere only when nothing table-like is where it should be.
+        let at_home =
+            |block: &[usize; 4]| (y(lines[block[1]].0) - expected.score.0).abs() <= ROWS_HOME;
+        // A table elsewhere must also show the form's label column (`Soru-PÇ
+        // İlişkisi`, `Puan:`, `Not:`) beside it: the header's rules and the question
+        // box below have lines of the table's shape too, but not those labels.
+        let labelled = |block: &[usize; 4]| {
+            label_likeness(
+                template,
+                photo,
+                &to_photo,
+                y(lines[block[0]].0),
+                y(lines[block[3]].0),
+            ) >= LABEL_LIKENESS
+        };
+        let [a, b, c, d] = candidates
+            .iter()
+            .find(|(_, block)| at_home(block))
+            .or_else(|| candidates.iter().find(|(_, block)| labelled(block)))
+            .map(|(_, block)| *block)?;
+        Some([lines[a].0, lines[b].0, lines[c].0, lines[d].0])
     };
-    let [a, b, c, d] = candidates
-        .iter()
-        .find(|(_, block)| at_home(block))
-        .or_else(|| candidates.iter().find(|(_, block)| labelled(block)))
-        .map(|(_, block)| *block)?;
-    let (first, second, third, last) = (lines[a].0, lines[b].0, lines[c].0, lines[d].0);
+    let strict: Vec<f32> = (0..bh).map(|y| run_of(y, y..y + 1)).collect();
+    let strict_lines: Vec<(usize, f32)> = peaks(&strict, ROW_COVERAGE, LINE_MERGE)
+        .into_iter()
+        .map(|sample| (sample, strict[sample]))
+        .collect();
+    let [first, second, third, last] = block_in(&strict_lines).or_else(|| {
+        // A thin line on a slightly turned or curved sheet wanders between two
+        // sample rows and shows in neither: each row also takes the darker of
+        // its neighbours. Only when no table shows row by row, because it also
+        // joins a line to one just above it (the table's top line under the
+        // rules box).
+        let runs: Vec<f32> = (0..bh)
+            .map(|y| run_of(y, y.saturating_sub(1)..(y + 2).min(bh)))
+            .collect();
+        let lines: Vec<(usize, f32)> = local_peaks(&runs, ROW_COVERAGE, ROW_PEAK_REACH)
+            .into_iter()
+            .map(|sample| (sample, runs[sample]))
+            .collect();
+        block_in(&lines)
+    })?;
     let heights = [
         y(second) - y(first),
         y(third) - y(second),
@@ -702,10 +795,28 @@ pub fn table_lines(
         .copied()
         .rfind(|&x| x > start + MIN_COLUMN && x <= extent + 4.0)
         .or_else(|| strong.iter().copied().rfind(|&x| x > start + MIN_COLUMN))?;
+    let score = row_lines(&score, start, end, left, true);
+    // The mapping row's cells are the score row's, merged where a label covers
+    // several questions: a line of the score row is the mapping row's too
+    // where that row prints it. Found from the mapping row alone, letters of a
+    // label that fills its cell (`PÇ2-PÇ5-` over `PÇ11`) would pass for lines.
+    let mut mapping_lines = vec![start];
+    mapping_lines.extend(
+        score[1..score.len() - 1]
+            .iter()
+            .copied()
+            .filter(|&x| widest(&mapping, to_sample(x).min(mapping.len() - 1)) >= MAPPING_LINE),
+    );
+    mapping_lines.push(end);
+    let mapping_shift = mapping_lines
+        .windows(2)
+        .map(|cell| offsets[to_sample((cell[0] + cell[1]) / 2.0).min(bw - 1)] / BAND_SCALE)
+        .collect();
     Some(TableLines {
         rows,
-        mapping: row_lines(&mapping, start, end, left, false),
-        score: row_lines(&score, start, end, left, true),
+        mapping: mapping_lines,
+        score,
+        mapping_shift,
     })
 }
 
@@ -914,6 +1025,22 @@ fn row_offsets(
 
 /// Centres of the runs where `values` reaches `threshold`; runs closer than
 /// `merge` samples are joined.
+/// The samples at least `threshold` that are the highest within `reach` on
+/// either side (the first of a flat top): lines a row of text joins to its
+/// table's lines stay apart.
+fn local_peaks(values: &[f32], threshold: f32, reach: usize) -> Vec<usize> {
+    (0..values.len())
+        .filter(|&i| {
+            let v = values[i];
+            v >= threshold
+                && values[i.saturating_sub(reach)..i].iter().all(|&u| u < v)
+                && values[i + 1..(i + reach + 1).min(values.len())]
+                    .iter()
+                    .all(|&u| u <= v)
+        })
+        .collect()
+}
+
 fn peaks(values: &[f32], threshold: f32, merge: usize) -> Vec<usize> {
     let mut runs: Vec<(usize, usize)> = Vec::new();
     for (i, &v) in values.iter().enumerate() {
@@ -1012,6 +1139,22 @@ pub fn parse_mapping(text: &str) -> Vec<MappingLabel> {
             }
             continue;
         }
+        // `(3)`: a bracketed number before any PÇ is a question whose `S` did
+        // not read.
+        if folded[i] == '(' && current.outcomes.is_empty() {
+            let number: String = folded[i + 1..]
+                .iter()
+                .copied()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            if !number.is_empty() && folded.get(i + 1 + number.len()) == Some(&')') {
+                if let Some(question) = digits(&number) {
+                    current.questions.push(question);
+                }
+                i += 2 + number.len();
+                continue;
+            }
+        }
         if folded[i] == 'S' {
             let number: String = folded[i + 1..]
                 .iter()
@@ -1041,14 +1184,14 @@ pub fn parse_mapping(text: &str) -> Vec<MappingLabel> {
 pub fn parse_course(text: &str) -> (Option<String>, Option<String>) {
     let text = text.trim();
     let mut parts = text.split('-').map(str::trim).filter(|p| !p.is_empty());
-    let code = parts
-        .next()
-        .map(|c| c.replace(' ', "").to_uppercase())
-        .map(|c| {
-            // Course codes are written with a dotted capital I (BİLM): the reader
-            // gives "i" or "I".
-            c.replace(['I', 'ı'], "İ")
-        });
+    let code = parts.next().map(|c| {
+        // Course codes are written with a dotted capital I (BİLM): the reader
+        // gives "i", "I", or a small letter of the same shape ("BfLM").
+        c.replace(' ', "")
+            .replace(['i', 'ı', 'l', 'f'], "İ")
+            .to_uppercase()
+            .replace('I', "İ")
+    });
     let name = text
         .rsplit('-')
         .next()
@@ -1082,10 +1225,15 @@ pub fn parse_title(text: &str) -> Title {
     .iter()
     .find(|(key, _)| contains_roughly(&folded, key, usize::from(key.len() >= 5)))
     .map(|(_, kind)| (*kind).to_owned());
-    let term = [("BAHAR", "Bahar"), ("GUZ", "Güz"), ("YAZ", "Yaz")]
-        .iter()
-        .find(|(key, _)| folded.contains(key))
-        .map(|(_, term)| (*term).to_owned());
+    let term = [
+        ("BAHAR", "Bahar"),
+        ("GUZ", "Güz"),
+        ("GOZ", "Güz"),
+        ("YAZ", "Yaz"),
+    ]
+    .iter()
+    .find(|(key, _)| folded.contains(key))
+    .map(|(_, term)| (*term).to_owned());
     let year = folded.char_indices().find_map(|(i, _)| {
         let window = folded.get(i..i + 9)?;
         let (a, b) = (window.get(0..4)?, window.get(5..9)?);
@@ -1155,7 +1303,24 @@ mod tests {
             labels("(S1)-PÇ2 (S2)-PÇ1"),
             [(vec![1], vec![2]), (vec![2], vec![1])]
         );
+        // The midterm form joins PÇ with hyphens and wraps long labels; read
+        // from a phone photo of a real sheet.
+        assert_eq!(labels("(S1)PCI-PC11"), [(vec![1], vec![1, 11])]);
+        assert_eq!(labels("(S4)PC2-PCSPCII"), [(vec![4], vec![2, 5, 11])]);
+        assert_eq!(labels("(S5)PC2-PCS.PCIL"), [(vec![5], vec![2, 5, 11])]);
+        // The `S` lost, the bracketed number is still the question.
+        assert_eq!(labels("(3)PCS-PCI1"), [(vec![3], vec![5, 11])]);
         assert!(labels("Puan").is_empty());
+    }
+
+    #[test]
+    fn midterm_header_as_read_from_a_photo() {
+        let (code, _) = parse_course("BfLM311-2019-Mobil CialarinUygulama Gelistime");
+        assert_eq!(code.as_deref(), Some("BİLM311"));
+        let title =
+            parse_title("2026-2027EGITIM-0GRETM YILIGOZDO IM YILI GOZ DONEMI VIZE SINAV KAGIDI");
+        assert_eq!(title.term.as_deref(), Some("Güz"));
+        assert_eq!(title.kind.as_deref(), Some("Vize"));
     }
 
     #[test]
