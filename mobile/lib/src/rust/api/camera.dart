@@ -104,6 +104,10 @@ enum ScanState {
 
   /// The sheet in view is the one saved last; show the next one.
   alreadySaved,
+
+  /// The sheet in view belongs to another course (its header says so,
+  /// `other_course`): it is not saved.
+  otherCourse,
 }
 
 class ScanUpdate {
@@ -127,6 +131,9 @@ class ScanUpdate {
   /// Processing time of this frame.
   final int millis;
 
+  /// The course code read on the sheet when `state` is `OtherCourse`.
+  final String? otherCourse;
+
   const ScanUpdate({
     required this.state,
     required this.table,
@@ -134,6 +141,7 @@ class ScanUpdate {
     required this.verified,
     required this.frames,
     required this.millis,
+    this.otherCourse,
   });
 
   @override
@@ -143,7 +151,8 @@ class ScanUpdate {
       sheet.hashCode ^
       verified.hashCode ^
       frames.hashCode ^
-      millis.hashCode;
+      millis.hashCode ^
+      otherCourse.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -155,5 +164,6 @@ class ScanUpdate {
           sheet == other.sheet &&
           verified == other.verified &&
           frames == other.frames &&
-          millis == other.millis;
+          millis == other.millis &&
+          otherCourse == other.otherCourse;
 }

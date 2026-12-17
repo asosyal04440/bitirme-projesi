@@ -234,6 +234,8 @@ fn wire__crate__api__reader__ExamReader_from_definition_impl(
             let api_template_png = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_light_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_ocr_model = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_ocr_keys = <String>::sse_decode(&mut deserializer);
             let api_definition =
                 <crate::api::definition::ExamDefinition>::sse_decode(&mut deserializer);
             let api_maximum_scores =
@@ -249,6 +251,8 @@ fn wire__crate__api__reader__ExamReader_from_definition_impl(
                             api_template_png,
                             api_model_onnx,
                             api_light_model_onnx,
+                            api_ocr_model,
+                            api_ocr_keys,
                             api_definition,
                             api_maximum_scores,
                             api_roster,
@@ -338,6 +342,8 @@ fn wire__crate__api__reader__ExamReader_new_impl(
             let api_template_png = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_light_model_onnx = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_ocr_model = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_ocr_keys = <String>::sse_decode(&mut deserializer);
             let api_exam_docx = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_maximum_scores =
                 <Vec<crate::api::reader::MaximumScore>>::sse_decode(&mut deserializer);
@@ -352,6 +358,8 @@ fn wire__crate__api__reader__ExamReader_new_impl(
                             api_template_png,
                             api_model_onnx,
                             api_light_model_onnx,
+                            api_ocr_model,
+                            api_ocr_keys,
                             api_exam_docx,
                             api_maximum_scores,
                             api_roster,
@@ -1586,6 +1594,7 @@ impl SseDecode for crate::api::camera::ScanState {
             1 => crate::api::camera::ScanState::Reading,
             2 => crate::api::camera::ScanState::Saved,
             3 => crate::api::camera::ScanState::AlreadySaved,
+            4 => crate::api::camera::ScanState::OtherCourse,
             _ => unreachable!("Invalid variant for ScanState: {}", inner),
         };
     }
@@ -1600,6 +1609,7 @@ impl SseDecode for crate::api::camera::ScanUpdate {
         let mut var_verified = <bool>::sse_decode(deserializer);
         let mut var_frames = <u32>::sse_decode(deserializer);
         let mut var_millis = <u32>::sse_decode(deserializer);
+        let mut var_otherCourse = <Option<String>>::sse_decode(deserializer);
         return crate::api::camera::ScanUpdate {
             state: var_state,
             table: var_table,
@@ -1607,6 +1617,7 @@ impl SseDecode for crate::api::camera::ScanUpdate {
             verified: var_verified,
             frames: var_frames,
             millis: var_millis,
+            other_course: var_otherCourse,
         };
     }
 }
@@ -2182,6 +2193,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera::ScanState {
             Self::Reading => 1.into_dart(),
             Self::Saved => 2.into_dart(),
             Self::AlreadySaved => 3.into_dart(),
+            Self::OtherCourse => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2204,6 +2216,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera::ScanUpdate {
             self.verified.into_into_dart().into_dart(),
             self.frames.into_into_dart().into_dart(),
             self.millis.into_into_dart().into_dart(),
+            self.other_course.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2704,6 +2717,7 @@ impl SseEncode for crate::api::camera::ScanState {
                 crate::api::camera::ScanState::Reading => 1,
                 crate::api::camera::ScanState::Saved => 2,
                 crate::api::camera::ScanState::AlreadySaved => 3,
+                crate::api::camera::ScanState::OtherCourse => 4,
                 _ => {
                     unimplemented!("");
                 }
@@ -2722,6 +2736,7 @@ impl SseEncode for crate::api::camera::ScanUpdate {
         <bool>::sse_encode(self.verified, serializer);
         <u32>::sse_encode(self.frames, serializer);
         <u32>::sse_encode(self.millis, serializer);
+        <Option<String>>::sse_encode(self.other_course, serializer);
     }
 }
 

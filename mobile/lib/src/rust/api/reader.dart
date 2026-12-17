@@ -10,8 +10,8 @@ import 'exam.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build`, `evaluate`, `percent`, `png`, `reason_key`, `region_from`, `remember`, `sheet_result`, `verified`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Precomputed`
+// These functions are ignored because they are not marked as `pub`: `build`, `checks_course`, `course_on`, `evaluate`, `percent`, `png`, `reason_key`, `region_from`, `remember`, `sheet_result`, `verified`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CourseCheck`, `CourseSeen`, `Precomputed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `analyze`
 
 /// The test recording in `dir` and `extra` files packed in one zip next to
@@ -46,6 +46,8 @@ abstract class ExamReader implements RustOpaqueInterface {
     required List<int> templatePng,
     required List<int> modelOnnx,
     required List<int> lightModelOnnx,
+    required List<int> ocrModel,
+    required String ocrKeys,
     required ExamDefinition definition,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -54,6 +56,8 @@ abstract class ExamReader implements RustOpaqueInterface {
     templatePng: templatePng,
     modelOnnx: modelOnnx,
     lightModelOnnx: lightModelOnnx,
+    ocrModel: ocrModel,
+    ocrKeys: ocrKeys,
     definition: definition,
     maximumScores: maximumScores,
     roster: roster,
@@ -65,15 +69,18 @@ abstract class ExamReader implements RustOpaqueInterface {
   Future<Diagnostic?> lastDiagnostic();
 
   // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
-  /// Builds a reader for one exam. `template_*`, `model_onnx` and
-  /// `light_model_onnx` (the light-normalized model for dark, faint and
-  /// uncertain cells; empty for none) come from the app's assets,
-  /// `exam_docx` from the instructor.
+  /// Builds a reader for one exam. `template_*`, `model_onnx`,
+  /// `light_model_onnx` (the light-normalized model that reads first; empty
+  /// for none) and `ocr_model`/`ocr_keys` (the printed-text reader that
+  /// checks each sheet's course code; empty for no check) come from the
+  /// app's assets, `exam_docx` from the instructor.
   static Future<ExamReader> newInstance({
     required String templateJson,
     required List<int> templatePng,
     required List<int> modelOnnx,
     required List<int> lightModelOnnx,
+    required List<int> ocrModel,
+    required String ocrKeys,
     required List<int> examDocx,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -82,6 +89,8 @@ abstract class ExamReader implements RustOpaqueInterface {
     templatePng: templatePng,
     modelOnnx: modelOnnx,
     lightModelOnnx: lightModelOnnx,
+    ocrModel: ocrModel,
+    ocrKeys: ocrKeys,
     examDocx: examDocx,
     maximumScores: maximumScores,
     roster: roster,

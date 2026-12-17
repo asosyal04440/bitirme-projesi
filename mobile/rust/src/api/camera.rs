@@ -43,6 +43,9 @@ pub enum ScanState {
     Saved,
     /// The sheet in view is the one saved last; show the next one.
     AlreadySaved,
+    /// The sheet in view belongs to another course (its header says so,
+    /// `other_course`): it is not saved.
+    OtherCourse,
 }
 
 pub struct ScanUpdate {
@@ -60,4 +63,6 @@ pub struct ScanUpdate {
     pub frames: u32,
     /// Processing time of this frame.
     pub millis: u32,
+    /// The course code read on the sheet when `state` is `OtherCourse`.
+    pub other_course: Option<String>,
 }

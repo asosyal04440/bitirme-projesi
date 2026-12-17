@@ -103,6 +103,8 @@ abstract class RustLibApi extends BaseApi {
     required List<int> templatePng,
     required List<int> modelOnnx,
     required List<int> lightModelOnnx,
+    required List<int> ocrModel,
+    required String ocrKeys,
     required ExamDefinition definition,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -117,6 +119,8 @@ abstract class RustLibApi extends BaseApi {
     required List<int> templatePng,
     required List<int> modelOnnx,
     required List<int> lightModelOnnx,
+    required List<int> ocrModel,
+    required String ocrKeys,
     required List<int> examDocx,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -309,6 +313,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<int> templatePng,
     required List<int> modelOnnx,
     required List<int> lightModelOnnx,
+    required List<int> ocrModel,
+    required String ocrKeys,
     required ExamDefinition definition,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -321,6 +327,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(templatePng, serializer);
           sse_encode_list_prim_u_8_loose(modelOnnx, serializer);
           sse_encode_list_prim_u_8_loose(lightModelOnnx, serializer);
+          sse_encode_list_prim_u_8_loose(ocrModel, serializer);
+          sse_encode_String(ocrKeys, serializer);
           sse_encode_box_autoadd_exam_definition(definition, serializer);
           sse_encode_list_maximum_score(maximumScores, serializer);
           sse_encode_list_roster_student(roster, serializer);
@@ -342,6 +350,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           templatePng,
           modelOnnx,
           lightModelOnnx,
+          ocrModel,
+          ocrKeys,
           definition,
           maximumScores,
           roster,
@@ -359,6 +369,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "templatePng",
           "modelOnnx",
           "lightModelOnnx",
+          "ocrModel",
+          "ocrKeys",
           "definition",
           "maximumScores",
           "roster",
@@ -407,6 +419,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<int> templatePng,
     required List<int> modelOnnx,
     required List<int> lightModelOnnx,
+    required List<int> ocrModel,
+    required String ocrKeys,
     required List<int> examDocx,
     required List<MaximumScore> maximumScores,
     required List<RosterStudent> roster,
@@ -419,6 +433,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(templatePng, serializer);
           sse_encode_list_prim_u_8_loose(modelOnnx, serializer);
           sse_encode_list_prim_u_8_loose(lightModelOnnx, serializer);
+          sse_encode_list_prim_u_8_loose(ocrModel, serializer);
+          sse_encode_String(ocrKeys, serializer);
           sse_encode_list_prim_u_8_loose(examDocx, serializer);
           sse_encode_list_maximum_score(maximumScores, serializer);
           sse_encode_list_roster_student(roster, serializer);
@@ -440,6 +456,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           templatePng,
           modelOnnx,
           lightModelOnnx,
+          ocrModel,
+          ocrKeys,
           examDocx,
           maximumScores,
           roster,
@@ -457,6 +475,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "templatePng",
           "modelOnnx",
           "lightModelOnnx",
+          "ocrModel",
+          "ocrKeys",
           "examDocx",
           "maximumScores",
           "roster",
@@ -1390,8 +1410,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ScanUpdate dco_decode_scan_update(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return ScanUpdate(
       state: dco_decode_scan_state(arr[0]),
       table: dco_decode_list_prim_f_32_strict(arr[1]),
@@ -1399,6 +1419,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       verified: dco_decode_bool(arr[3]),
       frames: dco_decode_u_32(arr[4]),
       millis: dco_decode_u_32(arr[5]),
+      otherCourse: dco_decode_opt_String(arr[6]),
     );
   }
 
@@ -2086,6 +2107,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_verified = sse_decode_bool(deserializer);
     var var_frames = sse_decode_u_32(deserializer);
     var var_millis = sse_decode_u_32(deserializer);
+    var var_otherCourse = sse_decode_opt_String(deserializer);
     return ScanUpdate(
       state: var_state,
       table: var_table,
@@ -2093,6 +2115,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       verified: var_verified,
       frames: var_frames,
       millis: var_millis,
+      otherCourse: var_otherCourse,
     );
   }
 
@@ -2701,6 +2724,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.verified, serializer);
     sse_encode_u_32(self.frames, serializer);
     sse_encode_u_32(self.millis, serializer);
+    sse_encode_opt_String(self.otherCourse, serializer);
   }
 
   @protected

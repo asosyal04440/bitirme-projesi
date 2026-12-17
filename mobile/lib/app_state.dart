@@ -75,6 +75,8 @@ class ExamEntry {
         templatePng: assets.templatePng,
         modelOnnx: assets.model,
         lightModelOnnx: assets.lightModel,
+        ocrModel: assets.ocrModel,
+        ocrKeys: assets.ocrKeys,
         definition: definitionFromJson(stored.definition!),
         maximumScores: maximumScores,
         roster: stored.roster,
@@ -85,6 +87,8 @@ class ExamEntry {
       templatePng: assets.templatePng,
       modelOnnx: assets.model,
       lightModelOnnx: assets.lightModel,
+      ocrModel: assets.ocrModel,
+      ocrKeys: assets.ocrKeys,
       examDocx: stored.docx,
       maximumScores: [
         for (final e in stored.maximums.entries)
@@ -286,9 +290,8 @@ class AppState extends ChangeNotifier {
     return _scanner = await SheetScanner.newInstance(
       templateJson: assets.templateJson,
       templatePng: assets.templatePng,
-      ocrModel: (await rootBundle.load('assets/ppocr-v4-rec.onnx')).buffer
-          .asUint8List(),
-      ocrKeys: await rootBundle.loadString('assets/ppocr-v4-rec.keys.txt'),
+      ocrModel: assets.ocrModel,
+      ocrKeys: assets.ocrKeys,
     );
   }
 
@@ -394,6 +397,8 @@ class BundledAssets {
     this.templatePng,
     this.model,
     this.lightModel,
+    this.ocrModel,
+    this.ocrKeys,
   );
 
   final String templateJson;
@@ -402,6 +407,10 @@ class BundledAssets {
 
   /// The light-normalized model, which reads first.
   final Uint8List lightModel;
+
+  /// The printed-text reader, which checks each sheet's course code.
+  final Uint8List ocrModel;
+  final String ocrKeys;
 
   static BundledAssets? _cache;
 
@@ -412,6 +421,8 @@ class BundledAssets {
       (await rootBundle.load('assets/digit-crnn-v4.onnx')).buffer.asUint8List(),
       (await rootBundle.load('assets/digit-crnn-v5b.onnx')).buffer
           .asUint8List(),
+      (await rootBundle.load('assets/ppocr-v4-rec.onnx')).buffer.asUint8List(),
+      await rootBundle.loadString('assets/ppocr-v4-rec.keys.txt'),
     );
   }
 }

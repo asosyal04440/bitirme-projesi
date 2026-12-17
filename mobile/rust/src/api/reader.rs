@@ -106,10 +106,26 @@ pub struct ExamReader {
     roster: Option<StudentRoster>,
     sessions: Mutex<InMemorySessionRepository>,
     pub(crate) live: Mutex<crate::live::LiveState>,
+    /// Reads the course code in each sheet's header, so that a sheet of
+    /// another course is not taken for this exam's. `None` without the
+    /// printed-text model or a known course code.
+    course: Option<CourseCheck>,
     /// The last photo or camera frame and what was found in it.
     pub(crate) last_seen: Mutex<Option<crate::diagnostics::Seen>>,
     /// Where camera frames are kept while a test recording runs.
     pub(crate) recording: Mutex<Option<crate::recording::Recording>>,
+}
+
+/// What the header of a sheet says about its course.
+pub(crate) enum CourseSeen {
+    Same,
+    /// Another course: the code read.
+    Other(String),
+}
+
+struct CourseCheck {
+    text: exam_infrastructure::printed::PrintedTextReader,
+    code: String,
 }
 
 /// What the reader saw in the last photo or camera frame, to share when a
@@ -155,15 +171,20 @@ fn percent(earned: ScoreValue, possible: ScoreValue) -> f64 {
 }
 
 impl ExamReader {
-    /// Builds a reader for one exam. `template_*`, `model_onnx` and
+    /// Builds a reader for one exam. `template_*`, `model_onnx`,
     /// `light_model_onnx` (the light-normalized model that reads first; empty
-    /// for none) come from the app's assets,
-    /// `exam_docx` from the instructor.
+    /// for none) and `ocr_model`/`ocr_keys` (the printed-text reader that
+    /// checks each sheet's course code; empty for no check) come from the
+    /// app's assets, `exam_docx` from the instructor.
+    // The app's assets come over the bridge as separate buffers.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         template_json: String,
         template_png: Vec<u8>,
         model_onnx: Vec<u8>,
         light_model_onnx: Vec<u8>,
+        ocr_model: Vec<u8>,
+        ocr_keys: String,
         exam_docx: Vec<u8>,
         maximum_scores: Vec<MaximumScore>,
         roster: Vec<RosterStudent>,
@@ -174,6 +195,8 @@ impl ExamReader {
             template_png,
             model_onnx,
             light_model_onnx,
+            ocr_model,
+            ocr_keys,
             imported,
             maximum_scores,
             roster,
@@ -182,11 +205,15 @@ impl ExamReader {
 
     /// Builds a reader for an exam recognised on the sheet itself (or any
     /// stored definition), with the maximum scores the instructor entered.
+    // The app's assets come over the bridge as separate buffers.
+    #[allow(clippy::too_many_arguments)]
     pub fn from_definition(
         template_json: String,
         template_png: Vec<u8>,
         model_onnx: Vec<u8>,
         light_model_onnx: Vec<u8>,
+        ocr_model: Vec<u8>,
+        ocr_keys: String,
         definition: crate::api::definition::ExamDefinition,
         maximum_scores: Vec<MaximumScore>,
         roster: Vec<RosterStudent>,
@@ -197,17 +224,23 @@ impl ExamReader {
             template_png,
             model_onnx,
             light_model_onnx,
+            ocr_model,
+            ocr_keys,
             imported,
             maximum_scores,
             roster,
         )
     }
 
+    // The app's assets come over the bridge as separate buffers.
+    #[allow(clippy::too_many_arguments)]
     fn build(
         template_json: String,
         template_png: Vec<u8>,
         model_onnx: Vec<u8>,
         light_model_onnx: Vec<u8>,
+        ocr_model: Vec<u8>,
+        ocr_keys: String,
         mut imported: ImportedExam,
         maximum_scores: Vec<MaximumScore>,
         roster: Vec<RosterStudent>,
@@ -275,7 +308,18 @@ impl ExamReader {
                 .map_err(|e| anyhow!("{e}"))?,
             )
         };
+        let course = match (&imported.metadata.course_code, ocr_model.is_empty()) {
+            (Some(code), false) => Some(CourseCheck {
+                text: exam_infrastructure::printed::PrintedTextReader::from_bytes(
+                    ocr_model, &ocr_keys,
+                )
+                .map_err(|e| anyhow!("{e}"))?,
+                code: code.clone(),
+            }),
+            _ => None,
+        };
         Ok(ExamReader {
+            course,
             analyzer,
             imported,
             exam,
@@ -300,11 +344,17 @@ impl ExamReader {
             .context("fotoğraf okunamadı")?
             .to_rgb8();
         let sheet = self.analyzer.read_sheet(&rgb).map_err(|e| anyhow!("{e}"))?;
-        let result = self.sheet_result(sheet_id, &rgb, &sheet, true);
         let located = exam_infrastructure::sheet::Located {
             page_quad: sheet.page_quad,
             registration_score: sheet.registration_score,
             tracked: false,
+        };
+        let result = match self.course_on(&rgb, &located) {
+            Some(CourseSeen::Other(code)) => Err(anyhow!(
+                "Bu kâğıt başka bir derse ait ({code}); sınavın dersi {}.",
+                self.course.as_ref().map_or("", |c| c.code.as_str())
+            )),
+            _ => self.sheet_result(sheet_id, &rgb, &sheet, true),
         };
         self.remember(crate::diagnostics::Seen {
             source: "fotoğraf",
@@ -315,6 +365,30 @@ impl ExamReader {
             image: rgb,
         });
         result
+    }
+
+    /// The course code printed on a located sheet, compared with this exam's.
+    /// `None` when there is no check or no code reads.
+    pub(crate) fn course_on(
+        &self,
+        rgb: &image::RgbImage,
+        located: &exam_infrastructure::sheet::Located,
+    ) -> Option<CourseSeen> {
+        let check = self.course.as_ref()?;
+        let read = exam_infrastructure::detect::read_course_code(
+            self.analyzer.template(),
+            &check.text,
+            rgb,
+            located,
+        )?;
+        match exam_infrastructure::detect::same_course(&check.code, &read)? {
+            true => Some(CourseSeen::Same),
+            false => Some(CourseSeen::Other(read)),
+        }
+    }
+
+    pub(crate) fn checks_course(&self) -> bool {
+        self.course.is_some()
     }
 
     pub(crate) fn remember(&self, seen: crate::diagnostics::Seen) {
@@ -770,6 +844,8 @@ mod tests {
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
             read("models/digit-crnn-v5b.onnx"),
+            Vec::new(),
+            String::new(),
             read("tools/synthetic/templates/inonu-final-a.docx"),
             vec![
                 MaximumScore {
@@ -815,6 +891,8 @@ mod tests {
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
             read("models/digit-crnn-v5b.onnx"),
+            Vec::new(),
+            String::new(),
             read("tools/synthetic/templates/inonu-final-a.docx"),
             vec![
                 MaximumScore {
@@ -977,6 +1055,8 @@ mod tests {
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
             read("models/digit-crnn-v5b.onnx"),
+            Vec::new(),
+            String::new(),
             definition,
             ["S3", "S4"]
                 .map(|q| MaximumScore {
@@ -1029,6 +1109,8 @@ mod tests {
             read("tools/synthetic/templates/inonu-final-a.png"),
             read("models/digit-crnn-v4.onnx"),
             read("models/digit-crnn-v5b.onnx"),
+            Vec::new(),
+            String::new(),
             read("tools/synthetic/templates/inonu-final-a.docx"),
             Vec::new(),
             Vec::new(),

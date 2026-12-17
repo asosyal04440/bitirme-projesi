@@ -62,6 +62,9 @@ fn live_eval() {
         read("tools/synthetic/templates/inonu-final-a.png"),
         read("models/digit-crnn-v4.onnx"),
         read("models/digit-crnn-v5b.onnx"),
+        // The course check runs as in the app.
+        read("models/ppocr-v4-rec.onnx"),
+        String::from_utf8(read("models/ppocr-v4-rec.keys.txt")).unwrap(),
         read("tools/synthetic/templates/inonu-final-a.docx"),
         ["S3", "S4"]
             .map(|q| MaximumScore {
@@ -291,6 +294,8 @@ fn live_replay() {
         read("tools/synthetic/templates/inonu-final-a.png"),
         read("models/digit-crnn-v4.onnx"),
         read("models/digit-crnn-v5b.onnx"),
+        Vec::new(),
+        String::new(),
         definition_from_json(&definition),
         Vec::new(),
         Vec::new(),
@@ -314,6 +319,8 @@ fn a_test_recording_replays_against_the_checked_values() {
         read("tools/synthetic/templates/inonu-final-a.png"),
         read("models/digit-crnn-v4.onnx"),
         read("models/digit-crnn-v5b.onnx"),
+        Vec::new(),
+        String::new(),
         read("tools/synthetic/templates/inonu-final-a.docx"),
         Vec::new(),
         Vec::new(),

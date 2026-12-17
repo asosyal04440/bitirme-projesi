@@ -1180,6 +1180,61 @@ pub fn parse_mapping(text: &str) -> Vec<MappingLabel> {
     labels
 }
 
+/// The course code printed in a sheet's header (`BİLM311`), read from a photo
+/// of it; `None` when the form has no header or nothing like a code reads.
+pub fn read_course_code(
+    template: &SheetTemplate,
+    text: &PrintedTextReader,
+    photo: &RgbImage,
+    located: &Located,
+) -> Option<String> {
+    if !located.found() {
+        return None;
+    }
+    let header = template.header()?;
+    let reading = text
+        .read(&tighten(&cut(template, photo, located, header.course)))
+        .ok()?;
+    parse_course(&reading.text).0
+}
+
+/// Whether a course code read from a sheet is `expected`: the same number and
+/// letters at most one apart (the reader confuses `İ`). `None` when `read`
+/// does not look like a course code (letters, then a three or four digit
+/// number), so says nothing about the course.
+pub fn same_course(expected: &str, read: &str) -> Option<bool> {
+    let split = |code: &str| -> Option<(String, String)> {
+        let folded = fold(code);
+        let letters: String = folded
+            .chars()
+            .take_while(char::is_ascii_alphabetic)
+            .collect();
+        let number: String = folded[letters.len()..].to_owned();
+        ((2..=5).contains(&letters.len())
+            && (3..=4).contains(&number.len())
+            && number.chars().all(|c| c.is_ascii_digit()))
+        .then_some((letters, number))
+    };
+    let (want_letters, want_number) = split(expected)?;
+    let (letters, number) = split(read)?;
+    Some(number == want_number && letter_distance(&want_letters, &letters) <= 1)
+}
+
+fn letter_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut previous = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substitute = previous + usize::from(ca != cb);
+            previous = row[j + 1];
+            row[j + 1] = substitute.min(row[j] + 1).min(previous + 1);
+        }
+    }
+    row[b.len()]
+}
+
 /// `BİLM374-2022-YAPAY ZEKA` → (`BİLM374`, `YAPAY ZEKA`).
 pub fn parse_course(text: &str) -> (Option<String>, Option<String>) {
     let text = text.trim();
@@ -1311,6 +1366,19 @@ mod tests {
         // The `S` lost, the bracketed number is still the question.
         assert_eq!(labels("(3)PCS-PCI1"), [(vec![3], vec![5, 11])]);
         assert!(labels("Puan").is_empty());
+    }
+
+    #[test]
+    fn a_course_code_is_compared_by_its_number_and_letters() {
+        assert_eq!(same_course("BİLM311", "BİLM311"), Some(true));
+        assert_eq!(same_course("BİLM311", "BFLM311"), Some(true));
+        assert_eq!(same_course("BİLM311", "BİLM374"), Some(false));
+        assert_eq!(same_course("BİLM311", "MAT311"), Some(false));
+        assert_eq!(same_course("BİLM311", "BİLM"), None);
+        // Misreadings that are no course code say nothing.
+        assert_eq!(same_course("BİLM374", "1"), None);
+        assert_eq!(same_course("BİLM374", "BRLMİ7N4ND3"), None);
+        assert_eq!(same_course("BİLM374", "MMİND1APATLA"), None);
     }
 
     #[test]

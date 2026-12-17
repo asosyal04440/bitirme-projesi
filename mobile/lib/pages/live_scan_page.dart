@@ -474,6 +474,8 @@ class _StatusPanel extends StatelessWidget {
     ScanState.saved =>
       update!.verified ? 'Okundu ve kaydedildi' : 'Kaydedildi, kontrol edin',
     ScanState.alreadySaved => 'Bu kâğıt kaydedildi. Sıradakini gösterin.',
+    ScanState.otherCourse =>
+      'Bu kâğıt başka bir derse ait (${update!.otherCourse}). Kaydedilmedi.',
     _ => 'Kâğıdı gösterin: başlık ve Soru–PÇ tablosu kadrajda olsun',
   };
 
