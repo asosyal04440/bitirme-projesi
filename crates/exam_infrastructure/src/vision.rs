@@ -470,6 +470,12 @@ pub fn detect_page(photo: &RgbImage) -> Option<[Point; 4]> {
     ((0.1..0.97).contains(&fraction) && (0.5..1.1).contains(&aspect)).then_some(quad)
 }
 
+/// Weakest over strongest colour channel above which a dark area may be the
+/// sheet in shadow rather than the desk.
+const SHADED_GREY: f32 = 0.8;
+/// Darkest a shadowed sheet may be, as a share of the sheet's brightness.
+const SHADED_LEVEL: f32 = 0.3;
+
 /// Photo darkness at a reduced size, normalised by the local paper level
 /// (a sliding maximum), so shadows do not read as print.
 struct DarknessMap {
@@ -480,7 +486,9 @@ struct DarknessMap {
 }
 
 impl DarknessMap {
-    fn new(photo: &RgbImage, long_side: usize) -> Self {
+    /// With `shade`, dark but grey areas count as the sheet in shadow rather
+    /// than as the desk (see [`Registrar::register`]).
+    fn new(photo: &RgbImage, long_side: usize, shade: bool) -> Self {
         let (width, height) = (photo.width() as usize, photo.height() as usize);
         // Sized by the short side as for a 4:3 photo, so that a portrait
         // camera frame (16:9) is not sampled more coarsely across the page.
@@ -514,9 +522,19 @@ impl DarknessMap {
         let mut levels = closed.data.clone();
         levels.sort_by(f32::total_cmp);
         let sheet = levels[levels.len() * 9 / 10].max(1.0);
+        // A shadow (the phone's, a hand's) darkens part of the sheet as much
+        // as a desk, but leaves it grey: its weakest channel stays close to its
+        // strongest, where wood, a bag or a coloured cloth are coloured.
+        let closed_value = sliding_min(&sliding_max(&value, reach), reach);
         let mut plane = Plane::new(w, h);
         for i in 0..value.data.len() {
-            let on_paper = ((closed.data[i] / sheet - 0.65) / 0.15).clamp(0.0, 1.0);
+            let grey = closed.data[i] / closed_value.data[i].max(1.0);
+            let shaded = f32::from(u8::from(shade))
+                * ((grey - SHADED_GREY) / 0.08).clamp(0.0, 1.0)
+                * ((closed.data[i] / sheet - SHADED_LEVEL) / 0.1).clamp(0.0, 1.0);
+            let on_paper = ((closed.data[i] / sheet - 0.65) / 0.15)
+                .clamp(0.0, 1.0)
+                .max(shaded);
             plane.data[i] =
                 on_paper * (1.0 - value.data[i] / paper.data[i].max(1.0)).clamp(0.0, 1.0);
         }
@@ -822,9 +840,9 @@ impl Registrar {
     /// previous outline instead of searching the whole frame, so it is several
     /// times faster than [`Registrar::register`]. The caller falls back to a
     /// full search when the score drops.
-    pub fn track(&self, photo: &RgbImage, previous: &[Point; 4]) -> ([Point; 4], f64) {
-        let coarse_map = DarknessMap::new(photo, 240);
-        let fine_map = DarknessMap::new(photo, 480);
+    pub fn track(&self, photo: &RgbImage, previous: &[Point; 4], shade: bool) -> ([Point; 4], f64) {
+        let coarse_map = DarknessMap::new(photo, 240, shade);
+        let fine_map = DarknessMap::new(photo, 480, shade);
         // Between frames the sheet mostly moves: find the shift first, so
         // that corner-by-corner refinement does not bend the outline instead.
         let pixel = 1.0 / coarse_map.scale;
@@ -848,11 +866,21 @@ impl Registrar {
     }
 
     /// Best page outline (photo pixels) and its correlation in [-1, 1].
-    pub fn register(&self, photo: &RgbImage, candidates: &[[Point; 4]]) -> ([Point; 4], f64) {
+    ///
+    /// With `shade`, wide dark areas that are grey count as the sheet in a
+    /// shadow (the phone's, a hand's) instead of as the desk. Only for a sheet
+    /// not found without it: it also takes blurred, dense print (the rules
+    /// box) for paper, which can shift a match that was right.
+    pub fn register(
+        &self,
+        photo: &RgbImage,
+        candidates: &[[Point; 4]],
+        shade: bool,
+    ) -> ([Point; 4], f64) {
         let (width, height) = (f64::from(photo.width()), f64::from(photo.height()));
-        let tiny_map = DarknessMap::new(photo, 120);
-        let coarse_map = DarknessMap::new(photo, 240);
-        let fine_map = DarknessMap::new(photo, 480);
+        let tiny_map = DarknessMap::new(photo, 120, shade);
+        let coarse_map = DarknessMap::new(photo, 240, shade);
+        let fine_map = DarknessMap::new(photo, 480, shade);
 
         // Upright pages first, in any of the four orientations (the sheet may
         // lie sideways in the frame). Fills above 1 are close-ups of the top

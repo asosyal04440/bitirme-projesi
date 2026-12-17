@@ -343,14 +343,18 @@ impl SheetTemplate {
     /// the previous frame it only tracks it, which is much faster; it falls
     /// back to a full search when tracking loses the sheet.
     pub fn locate(&self, photo: &image::RgbImage, previous: Option<&[Point; 4]>) -> Located {
+        // A sheet partly in shadow is only looked for as such when it is not
+        // found otherwise (see `Registrar::register`).
         if let Some(previous) = previous {
-            let (quad, score) = self.registrar.track(photo, previous);
-            if score >= MIN_REGISTRATION_SCORE {
-                return Located {
-                    page_quad: quad,
-                    registration_score: score,
-                    tracked: true,
-                };
+            for shade in [false, true] {
+                let (quad, score) = self.registrar.track(photo, previous, shade);
+                if score >= MIN_REGISTRATION_SCORE {
+                    return Located {
+                        page_quad: quad,
+                        registration_score: score,
+                        tracked: true,
+                    };
+                }
             }
         }
         let (w, h) = (f64::from(photo.width()), f64::from(photo.height()));
@@ -366,7 +370,14 @@ impl SheetTemplate {
         let mut candidates: Vec<[Point; 4]> = detect_page(photo).into_iter().collect();
         candidates.extend([frame(0.0), frame(0.06)]);
         candidates.extend(previous.copied());
-        let (page_quad, registration_score) = self.registrar.register(photo, &candidates);
+        let (mut page_quad, mut registration_score) =
+            self.registrar.register(photo, &candidates, false);
+        if registration_score < MIN_REGISTRATION_SCORE {
+            let (quad, score) = self.registrar.register(photo, &candidates, true);
+            if score > registration_score {
+                (page_quad, registration_score) = (quad, score);
+            }
+        }
         Located {
             page_quad,
             registration_score,

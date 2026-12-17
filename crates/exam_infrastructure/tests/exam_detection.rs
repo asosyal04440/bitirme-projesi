@@ -389,3 +389,62 @@ fn detect_from_photo() {
     }
     println!("total {:?}", started.elapsed());
 }
+
+/// Reads every photo in a folder with the reader the app builds from a blank
+/// photo of the same sheet (both recognizers), and writes one JSON line per
+/// photo: each field's corners and reading. `EXAM_PHOTO=<blank jpg>
+/// MAX=15,20,... PHOTOS=<dir> OUT=<jsonl> cargo test --release -p
+/// exam-infrastructure --test exam_detection read_photos -- --ignored`.
+#[test]
+#[ignore = "needs photos; run on demand"]
+fn read_photos() {
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name}=…"));
+    let (template, printed) = (template(), printed());
+    let blank = image::open(var("EXAM_PHOTO")).unwrap().to_rgb8();
+    let located = template.locate(&blank, None);
+    let mut exam = detect_exam(&template, &printed, &blank, &located).unwrap();
+    for (question, points) in exam.questions.iter_mut().zip(var("MAX").split(',')) {
+        question.maximum_score = Some(ScoreValue::from_decimal(points).unwrap());
+    }
+    let recognizer = CellRecognizer::load(root().join("models/digit-crnn-v4.onnx"))
+        .unwrap()
+        .with_light_model(CellRecognizer::load(root().join("models/digit-crnn-v5b.onnx")).unwrap());
+    let version = ModelVersion::new("digit-crnn-v4+v5b", "5").unwrap();
+    let analyzer =
+        TemplateSheetAnalyzer::for_imported_exam(template, recognizer, &exam, version).unwrap();
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(var("PHOTOS"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "jpg"))
+        .collect();
+    paths.sort();
+    let mut out = String::new();
+    for path in paths {
+        let photo = image::open(&path).unwrap().to_rgb8();
+        let started = std::time::Instant::now();
+        let sheet = analyzer.read_sheet(&photo).unwrap();
+        let fields: Vec<serde_json::Value> = sheet
+            .fields
+            .iter()
+            .map(|f| {
+                serde_json::json!({
+                    "key": f.field_key,
+                    "quad": f.quad.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
+                    "text": f.reading.as_ref().map(|r| r.text.clone()),
+                    "confidence": f.reading.as_ref().map(|r| r.confidence),
+                })
+            })
+            .collect();
+        out.push_str(
+            &serde_json::json!({
+                "image": path.file_name().unwrap().to_string_lossy(),
+                "found": sheet.page_found,
+                "ms": started.elapsed().as_millis() as u64,
+                "fields": fields,
+            })
+            .to_string(),
+        );
+        out.push('\n');
+    }
+    std::fs::write(var("OUT"), out).unwrap();
+}

@@ -37,7 +37,8 @@ Supporting tools (Python):
    header, the rules and the Soru-PÇ table's label column; the question columns and question texts
    differ per exam and are not used), then each cell edge snaps to its printed line. The search covers
    the sheet in any of four orientations, partly outside the frame (a close-up of the table) and on
-   dark, coloured or textured desks (wide areas that are not white paper are ignored); it runs on all
+   dark, coloured or textured desks (wide areas that are not white paper are ignored; when nothing is
+   found, wide grey areas are taken for the sheet in a shadow and it is searched again); it runs on all
    CPU cores, about 0.2 s per camera frame on a laptop, and a moving sheet is then tracked.
 3. Score cells, the `Not:` total and the student number are read by two small recognizers (5.4 MB
    each): a light-normalized one that copes with dark, shadowed and faint photos reads first, the
@@ -57,7 +58,7 @@ two recognizers together read 61.7% (one alone 54.5%), and on real bank checks t
 (ORAND-CAR-2014) 54–62% (one alone 43%). See `tools/recognizer/README.md`.
 
 End-to-end on 200 synthetic photos with the reader built from the Word file (MNIST digits from
-writers never used in training, roster of 193): scores 90.6% exact, student identity 85.8%, all 97
+writers never used in training, roster of 193): the sheet found on 99.0% of the photos, scores 94.4% exact, student identity 88.3%, all 97
 fields that need review are flagged, cell location IoU 0.92, about 0.3 s per sheet on a laptop
 CPU. Matching the whole page instead of the header scores 94.5% here, but only because synthetic
 sheets reuse the template's question text; that would not carry over to other exams. These are
