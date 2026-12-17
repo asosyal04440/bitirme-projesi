@@ -90,6 +90,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExamDefinition dco_decode_box_autoadd_exam_definition(dynamic raw);
 
   @protected
+  OtherExam dco_decode_box_autoadd_other_exam(dynamic raw);
+
+  @protected
   SheetResult dco_decode_box_autoadd_sheet_result(dynamic raw);
 
   @protected
@@ -192,7 +195,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExamDefinition? dco_decode_opt_box_autoadd_exam_definition(dynamic raw);
 
   @protected
+  OtherExam? dco_decode_opt_box_autoadd_other_exam(dynamic raw);
+
+  @protected
   SheetResult? dco_decode_opt_box_autoadd_sheet_result(dynamic raw);
+
+  @protected
+  OtherExam dco_decode_other_exam(dynamic raw);
 
   @protected
   OutcomeResult dco_decode_outcome_result(dynamic raw);
@@ -285,6 +294,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExamDefinition sse_decode_box_autoadd_exam_definition(
     SseDeserializer deserializer,
   );
+
+  @protected
+  OtherExam sse_decode_box_autoadd_other_exam(SseDeserializer deserializer);
 
   @protected
   SheetResult sse_decode_box_autoadd_sheet_result(SseDeserializer deserializer);
@@ -405,9 +417,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  OtherExam? sse_decode_opt_box_autoadd_other_exam(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SheetResult? sse_decode_opt_box_autoadd_sheet_result(
     SseDeserializer deserializer,
   );
+
+  @protected
+  OtherExam sse_decode_other_exam(SseDeserializer deserializer);
 
   @protected
   OutcomeResult sse_decode_outcome_result(SseDeserializer deserializer);
@@ -514,6 +534,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_exam_definition(
     ExamDefinition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_other_exam(
+    OtherExam self,
     SseSerializer serializer,
   );
 
@@ -674,10 +700,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_other_exam(
+    OtherExam? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_sheet_result(
     SheetResult? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_other_exam(OtherExam self, SseSerializer serializer);
 
   @protected
   void sse_encode_outcome_result(OutcomeResult self, SseSerializer serializer);

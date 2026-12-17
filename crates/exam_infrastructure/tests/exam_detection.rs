@@ -374,6 +374,11 @@ fn detect_from_photo() {
         table_rows_in(&template, &photo, &located)
     );
     println!("lines: {:?}", table_lines(&template, &photo, &located));
+    println!(
+        "header check: course {:?}, kind {:?}",
+        exam_infrastructure::detect::read_course_code(&template, &printed(), &photo, &located),
+        exam_infrastructure::detect::read_exam_kind(&template, &printed(), &photo, &located)
+    );
     match detect_exam(&template, &printed(), &photo, &located) {
         Ok(exam) => {
             println!("metadata: {:?}", exam.metadata);

@@ -58,7 +58,7 @@ impl Recording {
             ScanState::Reading => "reading",
             ScanState::Saved => "saved",
             ScanState::AlreadySaved => "already_saved",
-            ScanState::OtherCourse => "other_course",
+            ScanState::OtherExam => "other_exam",
         };
         let sheet = update
             .sheet

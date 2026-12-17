@@ -1198,6 +1198,31 @@ pub fn read_course_code(
     parse_course(&reading.text).0
 }
 
+/// The exam kind in a sheet's title (`Vize`, `Final`, …), read from a photo of
+/// it: only the title's right part, where the kind is printed
+/// (`… VİZE SINAV KÂĞIDI`). `None` when it does not read.
+pub fn read_exam_kind(
+    template: &SheetTemplate,
+    text: &PrintedTextReader,
+    photo: &RgbImage,
+    located: &Located,
+) -> Option<String> {
+    if !located.found() {
+        return None;
+    }
+    let title = template.header()?.title;
+    let width = title.width * 0.6;
+    let right = Rect {
+        x: title.x + title.width - width,
+        width,
+        ..title
+    };
+    let reading = text
+        .read(&tighten(&cut(template, photo, located, right)))
+        .ok()?;
+    parse_title(&reading.text).kind
+}
+
 /// Whether a course code read from a sheet is `expected`: the same number and
 /// letters at most one apart (the reader confuses `İ`). `None` when `read`
 /// does not look like a course code (letters, then a three or four digit

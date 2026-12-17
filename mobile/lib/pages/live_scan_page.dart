@@ -474,10 +474,20 @@ class _StatusPanel extends StatelessWidget {
     ScanState.saved =>
       update!.verified ? 'Okundu ve kaydedildi' : 'Kaydedildi, kontrol edin',
     ScanState.alreadySaved => 'Bu kâğıt kaydedildi. Sıradakini gösterin.',
-    ScanState.otherCourse =>
-      'Bu kâğıt başka bir derse ait (${update!.otherCourse}). Kaydedilmedi.',
+    ScanState.otherExam => _otherExam(update!.otherExam),
     _ => 'Kâğıdı gösterin: başlık ve Soru–PÇ tablosu kadrajda olsun',
   };
+
+  static String _otherExam(OtherExam? other) {
+    if (other?.course != null) {
+      return 'Bu kâğıt başka bir derse ait (${other!.course}). Kaydedilmedi.';
+    }
+    if (other?.kind != null) {
+      return 'Bu kâğıt bu dersin başka bir sınavına ait (${other!.kind}). '
+          'Kaydedilmedi.';
+    }
+    return 'Bu kâğıt bu sınava ait değil. Kaydedilmedi.';
+  }
 
   @override
   Widget build(BuildContext context) {

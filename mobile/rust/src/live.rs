@@ -9,8 +9,8 @@
 //! is shown again; the next sheet is recognised by its different handwriting
 //! (what is read can differ from frame to frame, the ink in the cells hardly).
 
-use crate::api::camera::{CameraFrame, FrameFormat, ScanState, ScanUpdate};
-use crate::api::reader::{CourseSeen, ExamReader, SheetResult, NUMBER_FIELD};
+use crate::api::camera::{CameraFrame, FrameFormat, OtherExam, ScanState, ScanUpdate};
+use crate::api::reader::{ExamReader, HeaderSeen, SheetResult, NUMBER_FIELD};
 use anyhow::{anyhow, bail};
 use exam_infrastructure::sheet::{fuse_readings, SheetReading};
 use exam_infrastructure::vision::warp_quad;
@@ -51,12 +51,13 @@ const SAME_INK: f32 = 0.4;
 /// Combined confidence the student number needs before a sheet is saved:
 /// the recognizer's calibrated acceptance threshold.
 const NUMBER_CONFIDENCE: f32 = exam_infrastructure::recognition::NUMBER_ACCEPTED_FROM;
-/// Frames whose header reads another course before the sheet is taken for
-/// another course's: one misread frame must not turn a sheet away.
-const OTHER_COURSE_FRAMES: usize = 2;
-/// Frames the course code is read in at most; a sheet whose code does not
-/// read in them (a hand over it, glare) is read as this course's.
-const COURSE_TRIES: usize = 4;
+/// Frames whose header reads the same other course (or exam kind) before the
+/// sheet is taken for another exam's: one misread frame must not turn a
+/// sheet away.
+const OTHER_EXAM_FRAMES: usize = 2;
+/// Frames the course code and the exam kind are read in at most; a sheet
+/// where they do not read (a hand over them, glare) is read as this exam's.
+const HEADER_TRIES: usize = 4;
 /// Review reasons that mean the values cannot be right yet.
 const BLOCKING: [&str; 3] = [
     "total_mismatch",
@@ -79,33 +80,44 @@ pub(crate) struct LiveState {
     /// saved twice.
     saved: Vec<Saved>,
     /// What the header of the sheet in view says about its course.
-    course: CourseVotes,
+    course: Votes,
+    /// What its title says about the exam kind.
+    kind: Votes,
 }
 
-/// The course codes read on the sheet in view so far.
+/// What one header field of the sheet in view has read so far.
 #[derive(Default)]
-struct CourseVotes {
-    /// This exam's code was read on it.
+struct Votes {
+    /// This exam's value was read on it.
     same: bool,
-    /// Other codes read on it.
+    /// Other values read on it.
     other: Vec<String>,
     tries: usize,
 }
 
-impl CourseVotes {
+impl Votes {
     fn decided(&self) -> bool {
-        self.same || self.other_course().is_some() || self.tries >= COURSE_TRIES
+        self.same || self.other_value().is_some() || self.tries >= HEADER_TRIES
     }
 
-    /// The other course, once the same other code has been read in
-    /// [`OTHER_COURSE_FRAMES`] frames: a misreading seldom repeats itself.
-    fn other_course(&self) -> Option<&String> {
+    /// The other value, once the same one has been read in
+    /// [`OTHER_EXAM_FRAMES`] frames: a misreading seldom repeats itself.
+    fn other_value(&self) -> Option<&String> {
         if self.same {
             return None;
         }
         self.other
             .iter()
-            .find(|code| self.other.iter().filter(|c| c == code).count() >= OTHER_COURSE_FRAMES)
+            .find(|v| self.other.iter().filter(|o| o == v).count() >= OTHER_EXAM_FRAMES)
+    }
+
+    fn count(&mut self, seen: Option<HeaderSeen>) {
+        self.tries += 1;
+        match seen {
+            Some(HeaderSeen::Same) => self.same = true,
+            Some(HeaderSeen::Other(value)) => self.other.push(value),
+            None => {}
+        }
     }
 }
 
@@ -150,7 +162,7 @@ fn update(
         verified: false,
         frames: frames as u32,
         millis: 0,
-        other_course: None,
+        other_exam: None,
     }
 }
 
@@ -173,7 +185,8 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
             state.ink = None;
             state.sharpest = 0.0;
             state.seen = 0;
-            state.course = CourseVotes::default();
+            state.course = Votes::default();
+            state.kind = Votes::default();
         }
         return Ok(update(ScanState::Searching, Vec::new(), None, 0));
     }
@@ -214,26 +227,31 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
         state.recent.clear();
         state.sharpest = 0.0;
         state.seen = 0;
-        state.course = CourseVotes::default();
+        state.course = Votes::default();
+        state.kind = Votes::default();
     }
-    // A sheet of another course laid among this exam's (the same form, so
-    // everything else reads): its header's course code is read until it
-    // agrees or disagrees, and such a sheet is not saved.
-    if reader.checks_course() && !state.course.decided() && sharp {
-        state.course.tries += 1;
-        match reader.course_on(rgb, &located) {
-            Some(CourseSeen::Same) => state.course.same = true,
-            Some(CourseSeen::Other(code)) => state.course.other.push(code),
-            None => {}
+    // A sheet of another course, or of another exam of this course, laid
+    // among this exam's (the same form, so everything else reads): the
+    // header's course code and the title's exam kind are read until they
+    // agree or disagree, and such a sheet is not saved.
+    if sharp {
+        if reader.checks_course() && !state.course.decided() {
+            state.course.count(reader.course_on(rgb, &located));
+        }
+        if reader.checks_kind() && !state.kind.decided() {
+            state.kind.count(reader.kind_on(rgb, &located));
         }
     }
-    if let Some(code) = state.course.other_course() {
-        let code = code.clone();
+    let other = OtherExam {
+        course: state.course.other_value().cloned(),
+        kind: state.kind.other_value().cloned(),
+    };
+    if other.course.is_some() || other.kind.is_some() {
         state.ink = Some(ink);
         state.recent.clear();
         return Ok(ScanUpdate {
-            other_course: Some(code),
-            ..update(ScanState::OtherCourse, table, None, 0)
+            other_exam: Some(other),
+            ..update(ScanState::OtherExam, table, None, 0)
         });
     }
     state.seen += 1;
@@ -264,8 +282,9 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
 
     let verified = certain(&result);
     let settled = frames >= 2 && expected_change(&state.recent) <= STOP_CHANGE;
-    let course_known = !reader.checks_course() || state.course.decided();
-    if course_known
+    let header_known = (!reader.checks_course() || state.course.decided())
+        && (!reader.checks_kind() || state.kind.decided());
+    if header_known
         && ((settled && (verified || frames >= SETTLED_UNCERTAIN))
             || frames >= WINDOW
             || state.seen >= LONGEST)
@@ -281,7 +300,8 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
         state.recent.clear();
         state.sharpest = 0.0;
         state.seen = 0;
-        state.course = CourseVotes::default();
+        state.course = Votes::default();
+        state.kind = Votes::default();
         return Ok(ScanUpdate {
             verified,
             ..update(ScanState::Saved, table, Some(result), frames)
@@ -605,8 +625,9 @@ mod tests {
         .unwrap()
     }
 
-    /// A reader that checks each sheet's course code against `course`.
-    fn reader_for_course(course: &str) -> ExamReader {
+    /// A reader that checks each sheet's course code and exam kind against
+    /// `course` and `kind`.
+    fn reader_for(course: &str, kind: &str) -> ExamReader {
         let read = |p: &str| std::fs::read(repo(p)).unwrap();
         let imported = exam_import::ImportedExam::from_docx(&read(
             "tools/synthetic/templates/inonu-final-a.docx",
@@ -614,6 +635,7 @@ mod tests {
         .unwrap();
         let mut definition = crate::api::definition::ExamDefinition::from_imported(&imported);
         definition.course_code = Some(course.into());
+        definition.exam_kind = Some(kind.into());
         ExamReader::from_definition(
             String::from_utf8(read("tools/synthetic/templates/inonu-final-a.json")).unwrap(),
             read("tools/synthetic/templates/inonu-final-a.png"),
@@ -634,26 +656,37 @@ mod tests {
     }
 
     /// Frames of one sheet until it is saved or turned away, at most 12.
-    fn show(reader: &ExamReader, image: &RgbImage) -> Vec<ScanState> {
-        let mut states = Vec::new();
+    #[allow(clippy::type_complexity)]
+    fn show(
+        reader: &ExamReader,
+        image: &RgbImage,
+    ) -> (Vec<ScanState>, Option<(Option<String>, Option<String>)>) {
+        let (mut states, mut other_exam) = (Vec::new(), None);
         for (dx, dy) in JITTER.iter().cycle().take(12) {
             let update = scan(reader, frame(image, *dx, *dy)).unwrap();
-            let done = matches!(update.state, ScanState::Saved | ScanState::OtherCourse);
+            let done = matches!(update.state, ScanState::Saved | ScanState::OtherExam);
+            if let Some(other) = update.other_exam {
+                other_exam = Some((other.course, other.kind));
+            }
             states.push(update.state);
             if done {
                 break;
             }
         }
-        states
+        (states, other_exam)
     }
 
     #[test]
-    fn a_sheet_of_another_course_is_not_saved() {
-        // The synthetic sheets are BİLM374's.
-        let states = show(&reader_for_course("BİLM311"), &sheet(0));
-        assert_eq!(states.last(), Some(&ScanState::OtherCourse), "{states:?}");
+    fn a_sheet_of_another_course_or_exam_is_not_saved() {
+        // The synthetic sheets are BİLM374's final exam.
+        let (states, other) = show(&reader_for("BİLM311", "Final"), &sheet(0));
+        assert_eq!(states.last(), Some(&ScanState::OtherExam), "{states:?}");
         assert!(!states.contains(&ScanState::Saved), "{states:?}");
-        let states = show(&reader_for_course("BİLM374"), &sheet(0));
+        assert!(other.unwrap().0.is_some());
+        let (states, other) = show(&reader_for("BİLM374", "Vize"), &sheet(0));
+        assert_eq!(states.last(), Some(&ScanState::OtherExam), "{states:?}");
+        assert_eq!(other.unwrap().1.as_deref(), Some("Final"));
+        let (states, _) = show(&reader_for("BİLM374", "Final"), &sheet(0));
         assert_eq!(states.last(), Some(&ScanState::Saved), "{states:?}");
     }
 

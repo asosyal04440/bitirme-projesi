@@ -1496,6 +1496,17 @@ impl SseDecode for Option<crate::api::definition::ExamDefinition> {
     }
 }
 
+impl SseDecode for Option<crate::api::camera::OtherExam> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::camera::OtherExam>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::reader::SheetResult> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1504,6 +1515,18 @@ impl SseDecode for Option<crate::api::reader::SheetResult> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for crate::api::camera::OtherExam {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_course = <Option<String>>::sse_decode(deserializer);
+        let mut var_kind = <Option<String>>::sse_decode(deserializer);
+        return crate::api::camera::OtherExam {
+            course: var_course,
+            kind: var_kind,
+        };
     }
 }
 
@@ -1594,7 +1617,7 @@ impl SseDecode for crate::api::camera::ScanState {
             1 => crate::api::camera::ScanState::Reading,
             2 => crate::api::camera::ScanState::Saved,
             3 => crate::api::camera::ScanState::AlreadySaved,
-            4 => crate::api::camera::ScanState::OtherCourse,
+            4 => crate::api::camera::ScanState::OtherExam,
             _ => unreachable!("Invalid variant for ScanState: {}", inner),
         };
     }
@@ -1609,7 +1632,7 @@ impl SseDecode for crate::api::camera::ScanUpdate {
         let mut var_verified = <bool>::sse_decode(deserializer);
         let mut var_frames = <u32>::sse_decode(deserializer);
         let mut var_millis = <u32>::sse_decode(deserializer);
-        let mut var_otherCourse = <Option<String>>::sse_decode(deserializer);
+        let mut var_otherExam = <Option<crate::api::camera::OtherExam>>::sse_decode(deserializer);
         return crate::api::camera::ScanUpdate {
             state: var_state,
             table: var_table,
@@ -1617,7 +1640,7 @@ impl SseDecode for crate::api::camera::ScanUpdate {
             verified: var_verified,
             frames: var_frames,
             millis: var_millis,
-            other_course: var_otherCourse,
+            other_exam: var_otherExam,
         };
     }
 }
@@ -2072,6 +2095,24 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::reader::MaximumScore>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::camera::OtherExam {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.course.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::camera::OtherExam {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::camera::OtherExam>
+    for crate::api::camera::OtherExam
+{
+    fn into_into_dart(self) -> crate::api::camera::OtherExam {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::reader::OutcomeResult {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2193,7 +2234,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera::ScanState {
             Self::Reading => 1.into_dart(),
             Self::Saved => 2.into_dart(),
             Self::AlreadySaved => 3.into_dart(),
-            Self::OtherCourse => 4.into_dart(),
+            Self::OtherExam => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2216,7 +2257,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera::ScanUpdate {
             self.verified.into_into_dart().into_dart(),
             self.frames.into_into_dart().into_dart(),
             self.millis.into_into_dart().into_dart(),
-            self.other_course.into_into_dart().into_dart(),
+            self.other_exam.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2649,6 +2690,16 @@ impl SseEncode for Option<crate::api::definition::ExamDefinition> {
     }
 }
 
+impl SseEncode for Option<crate::api::camera::OtherExam> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::camera::OtherExam>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::reader::SheetResult> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2656,6 +2707,14 @@ impl SseEncode for Option<crate::api::reader::SheetResult> {
         if let Some(value) = self {
             <crate::api::reader::SheetResult>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::camera::OtherExam {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.course, serializer);
+        <Option<String>>::sse_encode(self.kind, serializer);
     }
 }
 
@@ -2717,7 +2776,7 @@ impl SseEncode for crate::api::camera::ScanState {
                 crate::api::camera::ScanState::Reading => 1,
                 crate::api::camera::ScanState::Saved => 2,
                 crate::api::camera::ScanState::AlreadySaved => 3,
-                crate::api::camera::ScanState::OtherCourse => 4,
+                crate::api::camera::ScanState::OtherExam => 4,
                 _ => {
                     unimplemented!("");
                 }
@@ -2736,7 +2795,7 @@ impl SseEncode for crate::api::camera::ScanUpdate {
         <bool>::sse_encode(self.verified, serializer);
         <u32>::sse_encode(self.frames, serializer);
         <u32>::sse_encode(self.millis, serializer);
-        <Option<String>>::sse_encode(self.other_course, serializer);
+        <Option<crate::api::camera::OtherExam>>::sse_encode(self.other_exam, serializer);
     }
 }
 

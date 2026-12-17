@@ -1020,6 +1020,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  OtherExam dco_decode_box_autoadd_other_exam(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_other_exam(raw);
+  }
+
+  @protected
   SheetResult dco_decode_box_autoadd_sheet_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_sheet_result(raw);
@@ -1326,9 +1332,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  OtherExam? dco_decode_opt_box_autoadd_other_exam(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_other_exam(raw);
+  }
+
+  @protected
   SheetResult? dco_decode_opt_box_autoadd_sheet_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_sheet_result(raw);
+  }
+
+  @protected
+  OtherExam dco_decode_other_exam(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return OtherExam(
+      course: dco_decode_opt_String(arr[0]),
+      kind: dco_decode_opt_String(arr[1]),
+    );
   }
 
   @protected
@@ -1419,7 +1443,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       verified: dco_decode_bool(arr[3]),
       frames: dco_decode_u_32(arr[4]),
       millis: dco_decode_u_32(arr[5]),
-      otherCourse: dco_decode_opt_String(arr[6]),
+      otherExam: dco_decode_opt_box_autoadd_other_exam(arr[6]),
     );
   }
 
@@ -1577,6 +1601,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_exam_definition(deserializer));
+  }
+
+  @protected
+  OtherExam sse_decode_box_autoadd_other_exam(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_other_exam(deserializer));
   }
 
   @protected
@@ -2012,6 +2042,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  OtherExam? sse_decode_opt_box_autoadd_other_exam(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_other_exam(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   SheetResult? sse_decode_opt_box_autoadd_sheet_result(
     SseDeserializer deserializer,
   ) {
@@ -2022,6 +2065,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  OtherExam sse_decode_other_exam(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_course = sse_decode_opt_String(deserializer);
+    var var_kind = sse_decode_opt_String(deserializer);
+    return OtherExam(course: var_course, kind: var_kind);
   }
 
   @protected
@@ -2107,7 +2158,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_verified = sse_decode_bool(deserializer);
     var var_frames = sse_decode_u_32(deserializer);
     var var_millis = sse_decode_u_32(deserializer);
-    var var_otherCourse = sse_decode_opt_String(deserializer);
+    var var_otherExam = sse_decode_opt_box_autoadd_other_exam(deserializer);
     return ScanUpdate(
       state: var_state,
       table: var_table,
@@ -2115,7 +2166,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       verified: var_verified,
       frames: var_frames,
       millis: var_millis,
-      otherCourse: var_otherCourse,
+      otherExam: var_otherExam,
     );
   }
 
@@ -2289,6 +2340,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_exam_definition(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_other_exam(
+    OtherExam self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_other_exam(self, serializer);
   }
 
   @protected
@@ -2653,6 +2713,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_other_exam(
+    OtherExam? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_other_exam(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_sheet_result(
     SheetResult? self,
     SseSerializer serializer,
@@ -2663,6 +2736,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (self != null) {
       sse_encode_box_autoadd_sheet_result(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_other_exam(OtherExam self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.course, serializer);
+    sse_encode_opt_String(self.kind, serializer);
   }
 
   @protected
@@ -2724,7 +2804,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.verified, serializer);
     sse_encode_u_32(self.frames, serializer);
     sse_encode_u_32(self.millis, serializer);
-    sse_encode_opt_String(self.otherCourse, serializer);
+    sse_encode_opt_box_autoadd_other_exam(self.otherExam, serializer);
   }
 
   @protected

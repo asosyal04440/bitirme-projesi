@@ -91,6 +91,29 @@ class FramePlane {
           pixelStride == other.pixelStride;
 }
 
+/// What the header of a sheet of another course or exam says.
+class OtherExam {
+  /// The other course's code, when it is another course.
+  final String? course;
+
+  /// The other exam's kind (`Final`, `Vize`, …), when it is another exam of
+  /// this course.
+  final String? kind;
+
+  const OtherExam({this.course, this.kind});
+
+  @override
+  int get hashCode => course.hashCode ^ kind.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OtherExam &&
+          runtimeType == other.runtimeType &&
+          course == other.course &&
+          kind == other.kind;
+}
+
 enum ScanState {
   /// No sheet in view.
   searching,
@@ -105,9 +128,9 @@ enum ScanState {
   /// The sheet in view is the one saved last; show the next one.
   alreadySaved,
 
-  /// The sheet in view belongs to another course (its header says so,
-  /// `other_course`): it is not saved.
-  otherCourse,
+  /// The sheet in view belongs to another course or exam (its header says
+  /// so, `other_exam`): it is not saved.
+  otherExam,
 }
 
 class ScanUpdate {
@@ -131,8 +154,9 @@ class ScanUpdate {
   /// Processing time of this frame.
   final int millis;
 
-  /// The course code read on the sheet when `state` is `OtherCourse`.
-  final String? otherCourse;
+  /// When `state` is `OtherExam`, what the sheet's header says instead:
+  /// another course (`course`) or another exam of this course (`kind`).
+  final OtherExam? otherExam;
 
   const ScanUpdate({
     required this.state,
@@ -141,7 +165,7 @@ class ScanUpdate {
     required this.verified,
     required this.frames,
     required this.millis,
-    this.otherCourse,
+    this.otherExam,
   });
 
   @override
@@ -152,7 +176,7 @@ class ScanUpdate {
       verified.hashCode ^
       frames.hashCode ^
       millis.hashCode ^
-      otherCourse.hashCode;
+      otherExam.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -165,5 +189,5 @@ class ScanUpdate {
           verified == other.verified &&
           frames == other.frames &&
           millis == other.millis &&
-          otherCourse == other.otherCourse;
+          otherExam == other.otherExam;
 }

@@ -43,9 +43,9 @@ pub enum ScanState {
     Saved,
     /// The sheet in view is the one saved last; show the next one.
     AlreadySaved,
-    /// The sheet in view belongs to another course (its header says so,
-    /// `other_course`): it is not saved.
-    OtherCourse,
+    /// The sheet in view belongs to another course or exam (its header says
+    /// so, `other_exam`): it is not saved.
+    OtherExam,
 }
 
 pub struct ScanUpdate {
@@ -63,6 +63,16 @@ pub struct ScanUpdate {
     pub frames: u32,
     /// Processing time of this frame.
     pub millis: u32,
-    /// The course code read on the sheet when `state` is `OtherCourse`.
-    pub other_course: Option<String>,
+    /// When `state` is `OtherExam`, what the sheet's header says instead:
+    /// another course (`course`) or another exam of this course (`kind`).
+    pub other_exam: Option<OtherExam>,
+}
+
+/// What the header of a sheet of another course or exam says.
+pub struct OtherExam {
+    /// The other course's code, when it is another course.
+    pub course: Option<String>,
+    /// The other exam's kind (`Final`, `Vize`, …), when it is another exam of
+    /// this course.
+    pub kind: Option<String>,
 }

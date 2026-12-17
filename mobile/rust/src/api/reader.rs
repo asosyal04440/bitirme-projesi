@@ -106,26 +106,30 @@ pub struct ExamReader {
     roster: Option<StudentRoster>,
     sessions: Mutex<InMemorySessionRepository>,
     pub(crate) live: Mutex<crate::live::LiveState>,
-    /// Reads the course code in each sheet's header, so that a sheet of
-    /// another course is not taken for this exam's. `None` without the
-    /// printed-text model or a known course code.
-    course: Option<CourseCheck>,
+    /// Reads the course code and the exam kind in each sheet's header, so
+    /// that a sheet of another course or exam is not taken for this exam's.
+    /// `None` without the printed-text model or a known course or kind.
+    header: Option<HeaderCheck>,
     /// The last photo or camera frame and what was found in it.
     pub(crate) last_seen: Mutex<Option<crate::diagnostics::Seen>>,
     /// Where camera frames are kept while a test recording runs.
     pub(crate) recording: Mutex<Option<crate::recording::Recording>>,
 }
 
-/// What the header of a sheet says about its course.
-pub(crate) enum CourseSeen {
+/// What one field of a sheet's header (the course code, the exam kind) says
+/// about whether it is this exam's sheet.
+pub(crate) enum HeaderSeen {
     Same,
-    /// Another course: the code read.
+    /// Another course or exam: what was read.
     Other(String),
 }
 
-struct CourseCheck {
+struct HeaderCheck {
     text: exam_infrastructure::printed::PrintedTextReader,
-    code: String,
+    /// This exam's course code.
+    code: Option<String>,
+    /// This exam's kind, as the title parser names it (`Vize`, `Final`, …).
+    kind: Option<String>,
 }
 
 /// What the reader saw in the last photo or camera frame, to share when a
@@ -308,18 +312,26 @@ impl ExamReader {
                 .map_err(|e| anyhow!("{e}"))?,
             )
         };
-        let course = match (&imported.metadata.course_code, ocr_model.is_empty()) {
-            (Some(code), false) => Some(CourseCheck {
+        let code = imported.metadata.course_code.clone();
+        let kind = imported
+            .metadata
+            .exam_kind
+            .as_deref()
+            .and_then(|k| exam_infrastructure::detect::parse_title(k).kind);
+        let header = if ocr_model.is_empty() || (code.is_none() && kind.is_none()) {
+            None
+        } else {
+            Some(HeaderCheck {
                 text: exam_infrastructure::printed::PrintedTextReader::from_bytes(
                     ocr_model, &ocr_keys,
                 )
                 .map_err(|e| anyhow!("{e}"))?,
-                code: code.clone(),
-            }),
-            _ => None,
+                code,
+                kind,
+            })
         };
         Ok(ExamReader {
-            course,
+            header,
             analyzer,
             imported,
             exam,
@@ -349,10 +361,20 @@ impl ExamReader {
             registration_score: sheet.registration_score,
             tracked: false,
         };
-        let result = match self.course_on(&rgb, &located) {
-            Some(CourseSeen::Other(code)) => Err(anyhow!(
-                "Bu kâğıt başka bir derse ait ({code}); sınavın dersi {}.",
-                self.course.as_ref().map_or("", |c| c.code.as_str())
+        let result = match (self.course_on(&rgb, &located), self.kind_on(&rgb, &located)) {
+            (Some(HeaderSeen::Other(code)), _) => Err(anyhow!(
+                "Bu kâğıt başka bir derse ait ({code}); bu sınav {} dersinin.",
+                self.header
+                    .as_ref()
+                    .and_then(|h| h.code.as_deref())
+                    .unwrap_or("")
+            )),
+            (_, Some(HeaderSeen::Other(kind))) => Err(anyhow!(
+                "Bu kâğıt başka bir sınava ait ({kind}); bu sınav {}.",
+                self.header
+                    .as_ref()
+                    .and_then(|h| h.kind.as_deref())
+                    .unwrap_or("")
             )),
             _ => self.sheet_result(sheet_id, &rgb, &sheet, true),
         };
@@ -373,22 +395,49 @@ impl ExamReader {
         &self,
         rgb: &image::RgbImage,
         located: &exam_infrastructure::sheet::Located,
-    ) -> Option<CourseSeen> {
-        let check = self.course.as_ref()?;
+    ) -> Option<HeaderSeen> {
+        let check = self.header.as_ref()?;
+        let expected = check.code.as_deref()?;
         let read = exam_infrastructure::detect::read_course_code(
             self.analyzer.template(),
             &check.text,
             rgb,
             located,
         )?;
-        match exam_infrastructure::detect::same_course(&check.code, &read)? {
-            true => Some(CourseSeen::Same),
-            false => Some(CourseSeen::Other(read)),
+        match exam_infrastructure::detect::same_course(expected, &read)? {
+            true => Some(HeaderSeen::Same),
+            false => Some(HeaderSeen::Other(read)),
         }
     }
 
+    /// The exam kind printed on a located sheet, compared with this exam's.
+    /// `None` when there is no check or no kind reads.
+    pub(crate) fn kind_on(
+        &self,
+        rgb: &image::RgbImage,
+        located: &exam_infrastructure::sheet::Located,
+    ) -> Option<HeaderSeen> {
+        let check = self.header.as_ref()?;
+        let expected = check.kind.as_deref()?;
+        let read = exam_infrastructure::detect::read_exam_kind(
+            self.analyzer.template(),
+            &check.text,
+            rgb,
+            located,
+        )?;
+        Some(if read == expected {
+            HeaderSeen::Same
+        } else {
+            HeaderSeen::Other(read)
+        })
+    }
+
     pub(crate) fn checks_course(&self) -> bool {
-        self.course.is_some()
+        self.header.as_ref().is_some_and(|h| h.code.is_some())
+    }
+
+    pub(crate) fn checks_kind(&self) -> bool {
+        self.header.as_ref().is_some_and(|h| h.kind.is_some())
     }
 
     pub(crate) fn remember(&self, seen: crate::diagnostics::Seen) {
