@@ -160,12 +160,36 @@ impl fmt::Display for QuestionId {
 pub struct LearningOutcomeId(String);
 
 impl LearningOutcomeId {
+    /// A program outcome is named the same however it was typed or read:
+    /// `PÇ1`, `Pç1`, `pç 1`, `PC1` and `PÇ01` are all `PÇ1`. Other names are
+    /// kept as given (trimmed).
     pub fn new(value: impl Into<String>) -> Result<Self, DomainError> {
         let value = value.into();
-        if value.trim().is_empty() {
+        let value = value.trim();
+        if value.is_empty() {
             return Err(DomainError::EmptyValue("learning outcome id"));
         }
-        Ok(Self(value))
+        Ok(Self(
+            Self::program_outcome(value).unwrap_or_else(|| value.to_owned()),
+        ))
+    }
+
+    /// `PÇ<n>` for a program outcome written any of the usual ways.
+    fn program_outcome(value: &str) -> Option<String> {
+        let mut chars = value.chars();
+        if !matches!(chars.next()?, 'P' | 'p') || !matches!(chars.next()?, 'Ç' | 'ç' | 'C' | 'c')
+        {
+            return None;
+        }
+        let number = chars.as_str().trim_start();
+        if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let number = number.trim_start_matches('0');
+        Some(format!(
+            "PÇ{}",
+            if number.is_empty() { "0" } else { number }
+        ))
     }
 
     pub fn as_str(&self) -> &str {

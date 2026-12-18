@@ -352,9 +352,7 @@ impl ExamReader {
     /// Reads one photographed sheet. Scanning the same `sheet_id` again
     /// replaces the earlier reading.
     pub fn process_photo(&self, sheet_id: String, photo: Vec<u8>) -> anyhow::Result<SheetResult> {
-        let rgb = image::load_from_memory(&photo)
-            .context("fotoğraf okunamadı")?
-            .to_rgb8();
+        let rgb = decode_photo(&photo).context("fotoğraf okunamadı")?;
         let sheet = self.analyzer.read_sheet(&rgb).map_err(|e| anyhow!("{e}"))?;
         let located = exam_infrastructure::sheet::Located {
             page_quad: sheet.page_quad,
@@ -376,7 +374,29 @@ impl ExamReader {
                     .and_then(|h| h.kind.as_deref())
                     .unwrap_or("")
             )),
-            _ => self.sheet_result(sheet_id, &rgb, &sheet, true),
+            (course, kind) => self
+                .sheet_result(sheet_id, &rgb, &sheet, true)
+                .map(|mut result| {
+                    // A header that does not read is no proof the sheet is
+                    // this exam's.
+                    let seen = |checks: bool, seen: &Option<HeaderSeen>| {
+                        !checks || matches!(seen, Some(HeaderSeen::Same))
+                    };
+                    for (missing, field) in [
+                        (!seen(self.checks_course(), &course), "course code"),
+                        (!seen(self.checks_kind(), &kind), "exam kind"),
+                    ] {
+                        if missing {
+                            result.issues.push(IssueResult {
+                                reason: "header_unverified".to_owned(),
+                                field: field.to_owned(),
+                                detail: None,
+                            });
+                            result.requires_review = true;
+                        }
+                    }
+                    result
+                }),
         };
         self.remember(crate::diagnostics::Seen {
             source: "fotoğraf",
@@ -434,6 +454,10 @@ impl ExamReader {
 
     pub(crate) fn checks_course(&self) -> bool {
         self.header.as_ref().is_some_and(|h| h.code.is_some())
+    }
+
+    pub(crate) fn has_roster(&self) -> bool {
+        self.roster.is_some()
     }
 
     pub(crate) fn checks_kind(&self) -> bool {
@@ -686,30 +710,34 @@ impl ExamReader {
             .execute(&sheet_id)
             .map_err(|e| anyhow!("{e}"))?;
         let session = repository
-            .get(&sheet_id)
+            .remove(&sheet_id)
             .ok_or_else(|| anyhow!("session disappeared"))?;
+        drop(repository);
 
         let parse =
             |v: &Option<String>| v.as_deref().and_then(|v| ScoreValue::from_decimal(v).ok());
         for cell in &mut cells {
-            cell.accepted = if cell.field == NUMBER_FIELD {
-                session.student().map(|s| s.number.as_str()) == cell.value.as_deref()
-            } else if cell.field == TOTAL_FIELD {
-                page.as_ref()
-                    .ok()
-                    .and_then(|p| p.declared_total.as_ref())
-                    .map(|t| t.value)
-                    == parse(&cell.value)
-            } else {
-                QuestionId::new(&cell.field).ok().is_some_and(|id| {
-                    session
-                        .canonical_question_results()
-                        .get(&id)
-                        .and_then(|r| r.score)
-                        .map(|s| s.value())
+            // A blank cell is never accepted: a missing total would skip the
+            // sum check.
+            cell.accepted = cell.value.is_some()
+                && if cell.field == NUMBER_FIELD {
+                    session.student().map(|s| s.number.as_str()) == cell.value.as_deref()
+                } else if cell.field == TOTAL_FIELD {
+                    page.as_ref()
+                        .ok()
+                        .and_then(|p| p.declared_total.as_ref())
+                        .map(|t| t.value)
                         == parse(&cell.value)
-                }) && cell.value.is_some()
-            };
+                } else {
+                    QuestionId::new(&cell.field).ok().is_some_and(|id| {
+                        session
+                            .canonical_question_results()
+                            .get(&id)
+                            .and_then(|r| r.score)
+                            .map(|s| s.value())
+                            == parse(&cell.value)
+                    }) && cell.value.is_some()
+                };
         }
 
         let mut issues: Vec<IssueResult> = match &page {
@@ -738,6 +766,19 @@ impl ExamReader {
                 field: "student identity".to_owned(),
                 detail: None,
             });
+        }
+        // İnönü student numbers have 11 digits: a shorter or longer one was
+        // cut off or read with a digit too many, however certain each digit.
+        let mut requires_review = finalized.requires_review;
+        if let Some(number) = session.student().map(|s| s.number.as_str()) {
+            if number.len() != STUDENT_NUMBER_DIGITS {
+                requires_review = true;
+                issues.push(IssueResult {
+                    reason: "student_number_length".to_owned(),
+                    field: "student number".to_owned(),
+                    detail: Some(number.to_owned()),
+                });
+            }
         }
 
         Ok(SheetResult {
@@ -789,7 +830,7 @@ impl ExamReader {
                     }
                 })
                 .collect(),
-            requires_review: finalized.requires_review,
+            requires_review,
         })
     }
 
@@ -820,6 +861,21 @@ pub struct ReportSheet {
     pub confirmed: bool,
 }
 
+/// A photo as the camera meant it: phones store a turned photo with the
+/// turn written beside it (EXIF), not applied.
+fn decode_photo(bytes: &[u8]) -> anyhow::Result<image::RgbImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()?
+        .into_decoder()?;
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut photo = image::DynamicImage::from_decoder(decoder)?;
+    photo.apply_orientation(orientation);
+    Ok(photo.to_rgb8())
+}
+
 /// Maximum used for a question until the instructor enters its own; high
 /// enough not to refuse any score written on a sheet.
 const STAND_IN_MAXIMUM: &str = "100";
@@ -829,6 +885,8 @@ const MODEL_NAME: &str = "digit-crnn-v4+v5b";
 const MODEL_REVISION: &str = "5";
 
 pub(crate) const NUMBER_FIELD: &str = "Numara";
+/// The digits of an İnönü student number.
+const STUDENT_NUMBER_DIGITS: usize = 11;
 pub(crate) const TOTAL_FIELD: &str = "Not";
 
 /// A field value the instructor checked: full confidence.

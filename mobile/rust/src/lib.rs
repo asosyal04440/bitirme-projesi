@@ -5,4 +5,6 @@ mod live;
 #[cfg(test)]
 mod live_eval;
 mod recording;
+#[cfg(test)]
+mod redteam_export;
 mod report;

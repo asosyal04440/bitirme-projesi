@@ -49,6 +49,15 @@ impl StudentRoster {
         self.entries.is_empty()
     }
 
+    /// Another listed student whose number is one digit away from `number`:
+    /// a single misread digit would turn one into the other.
+    pub fn neighbour_of(&self, number: &str) -> Option<&RosterEntry> {
+        let number = number.trim();
+        self.entries.values().find(|entry| {
+            entry.number.as_str() != number && within_one_edit(number, entry.number.as_str())
+        })
+    }
+
     pub fn resolve(&self, recognised: &str) -> RosterMatch<'_> {
         let recognised = recognised.trim();
         if recognised.is_empty() {

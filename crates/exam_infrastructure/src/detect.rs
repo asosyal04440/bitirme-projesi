@@ -1112,17 +1112,29 @@ pub fn parse_mapping(text: &str) -> Vec<MappingLabel> {
     let mut i = 0;
     while i < folded.len() {
         if folded[i] == 'P' && folded.get(i + 1) == Some(&'C') {
+            // `S` reads as 5 (`PCS`), but `S` and a digit is the next label's
+            // question whose bracket was lost (`PC2S2)-PC1`).
             let number: String = folded[i + 2..]
                 .iter()
-                .copied()
-                .take_while(|&c| number_chars(c))
+                .enumerate()
+                .take_while(|&(j, &c)| {
+                    number_chars(c)
+                        && !(c == 'S'
+                            && folded
+                                .get(i + 2 + j + 1)
+                                .is_some_and(|n| n.is_ascii_digit()))
+                })
+                .map(|(_, &c)| c)
                 .collect();
             if let Some(outcome) = digits(&number) {
-                current.outcomes.push(outcome);
+                if !current.outcomes.contains(&outcome) {
+                    current.outcomes.push(outcome);
+                }
             }
             i += 2 + number.chars().count();
-            // `PÇ1,2`: further PÇ written as bare numbers after a separator.
-            while matches!(folded.get(i), Some(',' | '/' | ';' | '+'))
+            // `PÇ1,2`, `PÇ1-3`: further PÇ written as bare numbers after a
+            // separator (a hyphen lists too, as in the Word import).
+            while matches!(folded.get(i), Some(',' | '/' | ';' | '+' | '-'))
                 && folded.get(i + 1).is_some_and(char::is_ascii_digit)
             {
                 let number: String = folded[i + 1..]
@@ -1224,9 +1236,10 @@ pub fn read_exam_kind(
 }
 
 /// Whether a course code read from a sheet is `expected`: the same number and
-/// letters at most one apart (the reader confuses `İ`). `None` when `read`
-/// does not look like a course code (letters, then a three or four digit
-/// number), so says nothing about the course.
+/// the same letters, but for the ones the reader confuses with `İ` (`I`, `L`,
+/// `F`): `MAT101` is not `MAK101`, nor `BİLM311` `BİL311`. `None` when
+/// `read` does not look like a course code (letters, then a three or four
+/// digit number), so says nothing about the course.
 pub fn same_course(expected: &str, read: &str) -> Option<bool> {
     let split = |code: &str| -> Option<(String, String)> {
         let folded = fold(code);
@@ -1242,39 +1255,54 @@ pub fn same_course(expected: &str, read: &str) -> Option<bool> {
     };
     let (want_letters, want_number) = split(expected)?;
     let (letters, number) = split(read)?;
-    Some(number == want_number && letter_distance(&want_letters, &letters) <= 1)
-}
-
-fn letter_distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.iter().enumerate() {
-        let mut previous = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let substitute = previous + usize::from(ca != cb);
-            previous = row[j + 1];
-            row[j + 1] = substitute.min(row[j] + 1).min(previous + 1);
-        }
-    }
-    row[b.len()]
+    let shape = |letters: &str| -> String {
+        letters
+            .chars()
+            .map(|c| if matches!(c, 'I' | 'L' | 'F') { 'I' } else { c })
+            .collect()
+    };
+    Some(number == want_number && shape(&want_letters) == shape(&letters))
 }
 
 /// `BİLM374-2022-YAPAY ZEKA` → (`BİLM374`, `YAPAY ZEKA`).
 pub fn parse_course(text: &str) -> (Option<String>, Option<String>) {
     let text = text.trim();
-    let mut parts = text.split('-').map(str::trim).filter(|p| !p.is_empty());
+    // The code is the first part before a hyphen; without one (`BİLM311
+    // YAPAY ZEKA`), the leading letters and number.
+    let first = match text.split_once('-') {
+        Some((first, _)) => first.to_owned(),
+        None => {
+            let chars: Vec<char> = text.chars().collect();
+            let letters = chars.iter().take_while(|c| c.is_alphabetic()).count();
+            let spaces = chars[letters..].iter().take_while(|c| **c == ' ').count();
+            let digits = chars[letters + spaces..]
+                .iter()
+                .take_while(|c| c.is_ascii_digit())
+                .count();
+            chars[..letters + spaces + digits].iter().collect()
+        }
+    };
+    let mut parts = std::iter::once(first.trim()).filter(|p| !p.is_empty());
     let code = parts.next().map(|c| {
         // Course codes are written with a dotted capital I (BİLM): the reader
-        // gives "i", "I", or a small letter of the same shape ("BfLM").
+        // gives "i", "I", or a small "f" of the same shape ("BfLM"); a small
+        // "l" is an L ("BİlM", "Elm").
         c.replace(' ', "")
-            .replace(['i', 'ı', 'l', 'f'], "İ")
+            .replace(['i', 'ı', 'f'], "İ")
+            .replace('l', "L")
             .to_uppercase()
             .replace('I', "İ")
     });
     let name = text
         .rsplit('-')
         .next()
+        .map(|n| match &code {
+            // `BİLM311 YAPAY ZEKA`: the name after the code.
+            Some(_) if !text.contains('-') => n
+                .trim_start_matches(|c: char| c.is_alphanumeric())
+                .trim_start_matches(|c: char| c == ' ' || c.is_ascii_digit()),
+            _ => n,
+        })
         .map(str::trim)
         .filter(|n| !n.is_empty() && Some(n.replace(' ', "").to_uppercase()) != code)
         .map(|n| n.to_uppercase());
@@ -1299,6 +1327,7 @@ pub fn parse_title(text: &str) -> Title {
         ("BUTUNLEME", "Bütünleme"),
         ("MAZERET", "Mazeret"),
         ("FINAL", "Final"),
+        ("YARIYILSONU", "Final"),
         ("ARASINAV", "Vize"),
         ("VIZE", "Vize"),
     ]
@@ -1312,7 +1341,12 @@ pub fn parse_title(text: &str) -> Title {
         ("YAZ", "Yaz"),
     ]
     .iter()
-    .find(|(key, _)| folded.contains(key))
+    // `YAZ` but not `YAZILI` (a written exam).
+    .find(|(key, _)| {
+        folded
+            .match_indices(key)
+            .any(|(at, _)| !folded[at + key.len()..].starts_with("ILI"))
+    })
     .map(|(_, term)| (*term).to_owned());
     let year = folded.char_indices().find_map(|(i, _)| {
         let window = folded.get(i..i + 9)?;
@@ -1344,14 +1378,26 @@ fn contains_roughly(text: &str, word: &str, errors: usize) -> bool {
     previous.into_iter().min().unwrap_or(usize::MAX) <= errors
 }
 
-/// `-SINAV SORULARI -- GRUP A-` → `A`.
+/// `-SINAV SORULARI -- GRUP A-` → `A`, `GRUP 2` → `2`; `GRUPLAR` is no
+/// group.
 pub fn parse_group(text: &str) -> Option<String> {
-    let folded: String = fold(text).chars().filter(|c| !c.is_whitespace()).collect();
-    let after = folded.split("GRUP").nth(1)?;
-    after
-        .chars()
-        .find(|c| c.is_ascii_uppercase())
-        .map(|c| c.to_string())
+    let folded = fold(text);
+    let at = folded.find("GRUP")?;
+    let after = folded[at + 4..].trim_start_matches([' ', ':', '-', '.']);
+    let mut chars = after.chars();
+    let first = chars.next()?;
+    if !first.is_ascii_alphanumeric() {
+        return None;
+    }
+    // A letter alone (`A`), or a number (`2`): not the start of a word.
+    if first.is_ascii_digit() {
+        let number: String = after.chars().take_while(char::is_ascii_digit).collect();
+        return Some(number);
+    }
+    chars
+        .next()
+        .is_none_or(|c| !c.is_ascii_alphanumeric())
+        .then(|| first.to_string())
 }
 
 #[cfg(test)]

@@ -917,13 +917,16 @@ pub fn fuse_readings(readings: &[SheetReading]) -> Option<SheetReading> {
         }) else {
             continue;
         };
-        let all_wrong: f32 = members
+        // Frames of one sheet are no independent witnesses: the same ink
+        // misread once is misread again. Agreeing frames do not make a
+        // reading surer than its surest frame; disagreeing ones make it less.
+        let surest = members
             .iter()
-            .map(|r| 1.0 - r.confidence.clamp(0.0, 1.0))
-            .product();
+            .map(|r| r.confidence.clamp(0.0, 1.0))
+            .fold(0.0_f32, f32::max);
         field.reading = Some(CellReading {
             text,
-            confidence: (1.0 - all_wrong) * members.len() as f32 / frames,
+            confidence: surest * members.len() as f32 / frames,
         });
     }
     fused.registration_score = readings
@@ -1010,10 +1013,12 @@ mod tests {
     }
 
     #[test]
-    fn agreeing_frames_raise_the_confidence() {
-        let result = fused(&[reading(&[("17", 0.7)]), reading(&[("17", 0.7)])]);
+    fn agreeing_frames_do_not_raise_the_confidence() {
+        // The same ink misread twice is no surer: two frames at 0.7 stay 0.7
+        // (compounded they would pass for 0.91).
+        let result = fused(&[reading(&[("17", 0.7)]), reading(&[("17", 0.6)])]);
         assert_eq!(result[0].0, "17");
-        assert!((result[0].1 - 0.91).abs() < 1e-6);
+        assert!((result[0].1 - 0.7).abs() < 1e-6);
     }
 
     #[test]
@@ -1024,8 +1029,8 @@ mod tests {
             reading(&[("17", 0.9)]),
         ]);
         assert_eq!(result[0].0, "17");
-        // 1 − 0.1 × 0.1 = 0.99, but only 2 of 3 frames agree.
-        assert!((result[0].1 - 0.66).abs() < 1e-6);
+        // The surest agreeing frame, 0.9, but only 2 of 3 frames agree.
+        assert!((result[0].1 - 0.6).abs() < 1e-6);
     }
 
     #[test]

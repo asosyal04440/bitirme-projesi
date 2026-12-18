@@ -119,16 +119,22 @@ class CourseEntry {
       exams.fold(0, (n, e) => n + e.sheets.where((s) => !s.confirmed).length);
 }
 
-/// Course codes are compared without spaces and case ("bilm 374" = "BİLM374").
+/// Course codes are written without spaces and in capitals ("bilm 374" =
+/// "BİLM374").
 String normalizeCourseCode(String code) {
   final compact = code.replaceAll(RegExp(r'\s+'), '');
   return compact.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
 }
 
+/// How course codes are compared: also a plain I and a dotted İ are the same
+/// (a Word file typed on a non-Turkish keyboard says "BILM374", the sheet
+/// "BİLM374").
+String courseKey(String code) => normalizeCourseCode(code).replaceAll('I', 'İ');
+
 /// Why an exam's Word file cannot be added to [course], or null if it can.
 String? courseMismatch(CourseEntry course, ExamInfo info) {
   final code = info.courseCode;
-  if (code == null || normalizeCourseCode(code) == course.code) return null;
+  if (code == null || courseKey(code) == courseKey(course.code)) return null;
   return 'Bu Word dosyası $code dersine ait; seçili ders ${course.code}.';
 }
 
@@ -172,23 +178,44 @@ class AppState extends ChangeNotifier {
       : await inspectExam(docx: stored.docx);
 
   /// The saved exam a recognised sheet belongs to: same course code, kind,
-  /// group and term (fields that could not be read are not compared).
+  /// group and term (fields that could not be read are not compared) and the
+  /// same questions with the same PÇ. Null when no exam or more than one
+  /// fits (groups A and B with the group unread): then the sheet starts an
+  /// exam of its own rather than being filed under a guess.
   ExamEntry? examFor(ExamDefinition definition) {
     final code = definition.courseCode;
     if (code == null) return null;
     final course = courses
-        .where((c) => c.code == normalizeCourseCode(code))
+        .where((c) => courseKey(c.code) == courseKey(code))
         .firstOrNull;
     bool same(String? a, String? b) => a == null || b == null || a == b;
-    return course?.exams
+    final fitting = (course?.exams ?? const <ExamEntry>[])
         .where(
           (e) =>
               same(e.info.examKind, definition.examKind) &&
               same(e.info.group, definition.group) &&
               same(e.info.academicYear, definition.academicYear) &&
-              same(e.info.term, definition.term),
+              same(e.info.term, definition.term) &&
+              _sameQuestions(e.info.questions, definition.questions),
         )
-        .firstOrNull;
+        .toList();
+    return fitting.length == 1 ? fitting.single : null;
+  }
+
+  /// The same question columns, each with the same PÇ.
+  static bool _sameQuestions(
+    List<QuestionInfo> saved,
+    List<DefinedQuestion> read,
+  ) {
+    if (saved.length != read.length) return false;
+    String key(String id, List<String> outcomes) {
+      final pcs = outcomes.map(normalizeOutcome).toSet().toList()..sort();
+      return '${id.toUpperCase()}:${pcs.join(',')}';
+    }
+
+    final a = saved.map((q) => key(q.id, q.outcomes)).toSet();
+    final b = read.map((q) => key(q.printedId, q.outcomes)).toSet();
+    return a.length == b.length && a.containsAll(b);
   }
 
   /// Saves an exam recognised on its first sheet, under its course (created
@@ -251,21 +278,29 @@ class AppState extends ChangeNotifier {
         ],
       );
       final r = record.result;
-      // Only the PÇ results change; what was read stays as it was.
+      // Only the PÇ results change; what was read stays as it was. A score
+      // above a maximum entered just now sends the sheet back to review:
+      // it was accepted against the stand-in maximum.
+      final over = redone.issues
+          .where((i) => i.reason == 'score_exceeds_maximum')
+          .toList();
       final result = SheetResult(
         sheetId: r.sheetId,
         pageFound: r.pageFound,
         studentNumber: r.studentNumber,
         studentName: r.studentName,
         cells: r.cells,
-        issues: r.issues,
+        issues: [
+          ...r.issues.where((i) => i.reason != 'score_exceeds_maximum'),
+          ...over,
+        ],
         outcomes: redone.outcomes,
-        requiresReview: r.requiresReview,
+        requiresReview: r.requiresReview || over.isNotEmpty,
       );
       final again = SheetRecord(
         id: record.id,
         createdAt: record.createdAt,
-        confirmed: record.confirmed,
+        confirmed: record.confirmed && over.isEmpty,
         result: result,
       );
       await storage.saveSheet(stored.id, again);
@@ -297,7 +332,9 @@ class AppState extends ChangeNotifier {
 
   Future<CourseEntry> _courseFor(String code, String? name) async {
     final normalized = normalizeCourseCode(code);
-    return courses.where((c) => c.code == normalized).firstOrNull ??
+    return courses
+            .where((c) => courseKey(c.code) == courseKey(normalized))
+            .firstOrNull ??
         await createCourse(code: normalized, name: name);
   }
 
@@ -305,7 +342,7 @@ class AppState extends ChangeNotifier {
   Future<CourseEntry> createCourse({required String code, String? name}) async {
     final normalized = normalizeCourseCode(code);
     if (normalized.isEmpty) throw ArgumentError('Ders kodu boş olamaz.');
-    if (courses.any((c) => c.code == normalized)) {
+    if (courses.any((c) => courseKey(c.code) == courseKey(normalized))) {
       throw StateError('$normalized dersi zaten var.');
     }
     final trimmed = name?.trim();
@@ -427,19 +464,120 @@ class BundledAssets {
   }
 }
 
-/// Parses a roster file: one student per line, `number;name` or
-/// `number,name`; a header line without digits is skipped.
-List<RosterStudent> parseRoster(String text) {
+/// `PÇ1` however it was written (`pç 01`, `PC1`), as the Rust side names it.
+String normalizeOutcome(String outcome) {
+  final m = RegExp(r'^\s*[Pp][ÇçCc]\s*0*(\d+)\s*$').firstMatch(outcome);
+  return m == null ? outcome.trim() : 'PÇ${m.group(1)}';
+}
+
+/// What a roster file gave: the students, and the lines that look like a
+/// student but could not be read, so they are not lost without a word.
+class RosterFile {
+  RosterFile(this.students, this.unread, this.duplicates);
+
+  final List<RosterStudent> students;
+
+  /// Lines with a number that is not a student number (Excel's `1,00E+10`).
+  final List<String> unread;
+
+  /// Numbers listed more than once; the first line is kept.
+  final List<String> duplicates;
+}
+
+/// The fields of one CSV line: `;`, tab or `,` separated, `"quoted, text"`
+/// kept whole.
+List<String> _fields(String line) {
+  final separator = line.contains(';')
+      ? ';'
+      : line.contains('\t')
+      ? '\t'
+      : ',';
+  final fields = <String>[];
+  final field = StringBuffer();
+  var quoted = false;
+  for (var i = 0; i < line.length; i++) {
+    final c = line[i];
+    if (c == '"') {
+      if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+        field.write('"');
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (c == separator && !quoted) {
+      fields.add(field.toString().trim());
+      field.clear();
+    } else {
+      field.write(c);
+    }
+  }
+  fields.add(field.toString().trim());
+  return fields;
+}
+
+/// A student number as a spreadsheet may write it: spaces and a trailing
+/// `.0` dropped. Null when it is no student number (too short to be one).
+String? _studentNumber(String field) {
+  final compact = field
+      .replaceAll(RegExp(r'\s+'), '')
+      .replaceAll(RegExp(r'[.,]0+$'), '');
+  return RegExp(r'^\d{5,}$').hasMatch(compact) ? compact : null;
+}
+
+/// Parses a roster file: one student per line with a number and a name in
+/// any column order (`number;name`, `Sıra;Numara;Ad Soyad`, quoted CSV). A
+/// header line names the name columns (`Adı;Soyadı`); without one the first
+/// text column is the name.
+RosterFile readRoster(String text) {
   final students = <RosterStudent>[];
-  for (final raw in const LineSplitter().convert(text)) {
+  final unread = <String>[];
+  final duplicates = <String>[];
+  List<int>? nameColumns;
+  for (final raw in const LineSplitter().convert(
+    text.replaceAll('\uFEFF', ''),
+  )) {
     final line = raw.trim();
     if (line.isEmpty) continue;
-    final parts = line.split(RegExp(r'[;,\t]'));
-    if (parts.length < 2) continue;
-    final number = parts.first.trim();
-    final name = parts.sublist(1).join(' ').trim();
-    if (!RegExp(r'^\d+$').hasMatch(number) || name.isEmpty) continue;
+    final fields = _fields(line);
+    final numberAt = fields.indexWhere((f) => _studentNumber(f) != null);
+    if (numberAt < 0) {
+      if (fields.any((f) => RegExp(r'\d').hasMatch(f))) {
+        // A number a spreadsheet mangled (`1,00E+10`): its digits are lost.
+        if (fields.any((f) => RegExp(r'[A-Za-zÇĞİÖŞÜçğıöşü]{2}').hasMatch(f))) {
+          unread.add(line);
+        }
+        continue;
+      }
+      // A header: the columns that hold the name.
+      final names = [
+        for (final (i, f) in fields.indexed)
+          if (RegExp(r'ad|isim', caseSensitive: false).hasMatch(f) &&
+              !RegExp(r'no|numara|sıra', caseSensitive: false).hasMatch(f))
+            i,
+      ];
+      if (names.isNotEmpty) nameColumns = names;
+      continue;
+    }
+    final number = _studentNumber(fields[numberAt])!;
+    final columns =
+        nameColumns ??
+        [
+          for (final (i, f) in fields.indexed)
+            if (i != numberAt && RegExp(r'\p{L}', unicode: true).hasMatch(f)) i,
+        ].take(1).toList();
+    final name = [
+      for (final i in columns)
+        if (i < fields.length && i != numberAt) fields[i],
+    ].where((f) => f.isNotEmpty).join(' ').trim();
+    if (name.isEmpty) continue;
+    if (students.any((s) => s.number == number)) {
+      duplicates.add(number);
+      continue;
+    }
     students.add(RosterStudent(number: number, name: name));
   }
-  return students;
+  return RosterFile(students, unread, duplicates);
 }
+
+/// The students of a roster file (see [readRoster]).
+List<RosterStudent> parseRoster(String text) => readRoster(text).students;

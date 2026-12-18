@@ -69,11 +69,15 @@ impl ExamDefinition {
         let mut questions = Vec::with_capacity(self.questions.len());
         for q in &self.questions {
             let id = QuestionId::new(&q.printed_id).map_err(|e| anyhow::anyhow!("{e}"))?;
-            let outcomes = q
-                .outcomes
-                .iter()
-                .map(|o| LearningOutcomeId::new(o.trim()).map_err(|e| anyhow::anyhow!("{o}: {e}")))
-                .collect::<anyhow::Result<Vec<_>>>()?;
+            // A PÇ read or typed twice (`PC2-PC2`, `PÇ2, pç2`) is one PÇ.
+            let mut outcomes: Vec<LearningOutcomeId> = Vec::new();
+            for o in &q.outcomes {
+                let outcome =
+                    LearningOutcomeId::new(o.trim()).map_err(|e| anyhow::anyhow!("{o}: {e}"))?;
+                if !outcomes.contains(&outcome) {
+                    outcomes.push(outcome);
+                }
+            }
             let maximum = q
                 .maximum
                 .as_deref()

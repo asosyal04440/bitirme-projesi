@@ -84,6 +84,7 @@ fn live_eval() {
     let (mut cells, mut right, mut sheets_right, mut saved_sheets, mut frames_used) =
         (0, 0, 0, 0, 0);
     let mut duplicates = 0;
+    let (mut verified, mut verified_wrong) = (0, 0);
     let blank = RgbImage::from_pixel(1200, 1600, image::Rgb([90, 90, 90]));
     for line in labels.lines().take(sheets) {
         let label: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -99,6 +100,7 @@ fn live_eval() {
         // About two seconds of a hand-held phone: drifting a few pixels a
         // frame, every third frame or so blurred by motion or focus.
         let mut saved = Vec::new();
+        let mut first_verified = false;
         let mut states = Vec::new();
         let (mut x, mut y) = (0.0_f64, 0.0_f64);
         for index in 0..14 {
@@ -116,6 +118,7 @@ fn live_eval() {
             if update.state == ScanState::Saved {
                 if saved.is_empty() {
                     frames_used += index + 1;
+                    first_verified = update.verified;
                 }
                 saved.extend(update.sheet);
             }
@@ -159,13 +162,29 @@ fn live_eval() {
                 right += 1;
             } else {
                 all = false;
+                if first_verified {
+                    let conf = sheet
+                        .cells
+                        .iter()
+                        .find(|c| c.field == field)
+                        .map(|c| c.confidence);
+                    eprintln!(
+                        "VERIFIED WRONG {} {field}: got {got:?} truth {:?} conf {conf:?}",
+                        label["sample_id"],
+                        truth(&key)
+                    );
+                }
             }
         }
         sheets_right += usize::from(all);
+        // Saved as checked without the instructor: must be right.
+        verified += usize::from(first_verified);
+        verified_wrong += usize::from(first_verified && !all);
     }
     println!(
         "LIVE_EVAL sheets {sheets} saved {saved_sheets} duplicates {duplicates} \
-         cells {:.3} sheets_all_right {:.3} mean_frames_to_save {:.2}",
+         cells {:.3} sheets_all_right {:.3} mean_frames_to_save {:.2} \
+         verified {verified} verified_wrong {verified_wrong}",
         right as f64 / cells.max(1) as f64,
         sheets_right as f64 / saved_sheets.max(1) as f64,
         frames_used as f64 / saved_sheets.max(1) as f64

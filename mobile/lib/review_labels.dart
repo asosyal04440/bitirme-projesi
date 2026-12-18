@@ -22,6 +22,10 @@ String reviewText(IssueResult issue) {
       return 'Öğrenci belirlenemedi; numarayı kontrol edin.';
     case 'conflicting_question_score':
       return '$field için çelişen değerler var.';
+    case 'student_number_length':
+      return 'Öğrenci numarası 11 hane değil (${issue.detail ?? ''}); kontrol edin.';
+    case 'header_unverified':
+      return 'Kâğıdın ders kodu ya da sınav türü okunamadı; bu sınavın kâğıdı olduğunu doğrulayın.';
     case 'page_failed':
       return 'Kâğıt işlenemedi. Fotoğrafı yeniden çekin.';
     default:

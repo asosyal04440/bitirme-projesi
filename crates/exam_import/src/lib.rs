@@ -75,6 +75,8 @@ pub enum ImportWarning {
     UnweightedOutcomes(QuestionId),
     /// A numbered question in the text that the table does not list.
     QuestionNotInTable(QuestionId),
+    /// The table lists the question in more than one column.
+    DuplicateQuestion(QuestionId),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -94,6 +96,7 @@ impl ImportedExam {
 
     pub fn from_document(document: &Document) -> Result<Self, ImportError> {
         let parts: Vec<&Part> = document.headers.iter().chain([&document.body]).collect();
+        // `Soru-PÇ İlişkisi`, also with Word's en dash, a slash or a space.
         let (table, label_row) = parts
             .iter()
             .flat_map(|part| &part.tables)
@@ -103,7 +106,7 @@ impl ImportedExam {
                     .iter()
                     .position(|row| {
                         row.first()
-                            .is_some_and(|c| fold(&c.text()).starts_with("soru-p"))
+                            .is_some_and(|c| alphanumeric(&c.text()).starts_with("sorup"))
                     })
                     .map(|index| (table, index))
             })
@@ -136,6 +139,9 @@ impl ImportedExam {
         for ((printed_id, outcomes), column) in labelled {
             let id = QuestionId::new(&printed_id)
                 .map_err(|e| ImportError::Incomplete(format!("{printed_id}: {e}")))?;
+            if questions.iter().any(|q: &ImportedQuestion| q.id == id) {
+                warnings.push(ImportWarning::DuplicateQuestion(id.clone()));
+            }
             let (maximum_score, maximum_source) = match texts.iter().find(|q| q.id == id) {
                 Some(text) => {
                     if text.summed {
@@ -147,6 +153,9 @@ impl ImportedExam {
             };
             if maximum_score.is_none() {
                 warnings.push(ImportWarning::MissingMaximumScore(id.clone()));
+            }
+            if outcomes.is_empty() {
+                warnings.push(ImportWarning::MissingOutcome(id.clone()));
             }
             if outcomes.len() > 1 {
                 warnings.push(ImportWarning::UnweightedOutcomes(id.clone()));
@@ -283,67 +292,111 @@ fn cell_widths(table: &Table, row: &[docx::Cell]) -> Vec<u32> {
         .collect()
 }
 
+/// Folded and with only letters and digits: `Soru – PÇ` → `sorupc`.
+fn alphanumeric(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .map(fold_char)
+        .collect()
+}
+
 /// The labels of one header cell, each a question and its PÇ:
 /// `(S1)- PÇ2` → `S1`: `PÇ2`; `(S3)-PÇ1,PÇ4` and `(S3)-PÇ1,4` → `S3`: `PÇ1`,
 /// `PÇ4`; `(S3,S4)-PÇ3` → `S3`: `PÇ3` and `S4`: `PÇ3`; `(S1)-PÇ2 (S2)-PÇ1` →
-/// two labels. A question without a PÇ is left out.
+/// two labels; `(S4) PÇ2-PÇ5` → `S4`: `PÇ2`, `PÇ5` (a hyphen lists, it is no
+/// range). A question printed without a PÇ is kept with none.
+///
+/// A bare number belongs to the PÇ list only right after a list separator
+/// (`PÇ1,4`): points or weights written next to it (`PÇ2 (20 puan)`,
+/// `PÇ1(%60)`) are not outcomes.
 fn parse_mapping(text: &str) -> Vec<(String, Vec<LearningOutcomeId>)> {
-    let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let chars: Vec<char> = text.chars().collect();
     let mut labels = Vec::new();
     let mut questions: Vec<String> = Vec::new();
     let mut outcomes: Vec<LearningOutcomeId> = Vec::new();
-    let mut prefix = String::new();
-    let mut flush = |questions: &mut Vec<String>, outcomes: &mut Vec<LearningOutcomeId>| {
-        if !outcomes.is_empty() {
-            for question in questions.drain(..) {
-                labels.push((question, outcomes.clone()));
-            }
+    let flush = |labels: &mut Vec<(String, Vec<LearningOutcomeId>)>,
+                 questions: &mut Vec<String>,
+                 outcomes: &mut Vec<LearningOutcomeId>| {
+        for question in questions.drain(..) {
+            labels.push((question, outcomes.clone()));
         }
-        questions.clear();
         outcomes.clear();
     };
+    // After a PÇ, until anything but a list separator.
+    let mut listing = false;
+    let mut gap = String::new();
     let mut i = 0;
     while i < chars.len() {
-        // A token: letters, then digits (`S3`, `PÇ12`, a bare `4`).
+        if !chars[i].is_alphanumeric() {
+            gap.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        // A token: letters, then digits (`S3`, `Soru 3`, `PÇ12`, a bare `4`).
         let start = i;
         while i < chars.len() && chars[i].is_alphabetic() {
             i += 1;
         }
-        let letters: String = chars[start..i].iter().collect();
-        let digits_start = i;
-        while i < chars.len() && chars[i].is_ascii_digit() {
-            i += 1;
+        let letters: String = chars[start..i].iter().map(|&c| fold_char(c)).collect();
+        let mut end = i;
+        if !letters.is_empty() {
+            while end < chars.len() && chars[end] == ' ' {
+                end += 1;
+            }
         }
-        let digits: String = chars[digits_start..i].iter().collect();
-        if i == start {
-            i += 1; // a separator
+        let digits_start = end;
+        while end < chars.len() && chars[end].is_ascii_digit() {
+            end += 1;
+        }
+        let number = chars[digits_start..end]
+            .iter()
+            .collect::<String>()
+            .parse::<u32>()
+            .ok();
+        let separated = !gap.trim().is_empty()
+            && gap
+                .chars()
+                .all(|c| c.is_whitespace() || matches!(c, ',' | '/' | ';' | '+' | '-' | '–' | '&'));
+        gap.clear();
+        let Some(number) = number else {
+            // A word ends a PÇ list.
+            listing = false;
             continue;
-        }
-        if digits.is_empty() {
-            continue;
-        }
-        if fold(&letters) == "s" {
-            // A question after a PÇ list starts the next label.
-            if !questions.is_empty() && !outcomes.is_empty() {
-                flush(&mut questions, &mut outcomes);
-            }
-            questions.push(format!("{letters}{digits}"));
-        } else {
-            if !letters.is_empty() {
-                prefix = letters;
-            }
-            if prefix.is_empty() {
-                continue;
-            }
-            if let Ok(outcome) = LearningOutcomeId::new(format!("{prefix}{digits}")) {
-                if !outcomes.contains(&outcome) {
-                    outcomes.push(outcome);
+        };
+        i = end;
+        match letters.as_str() {
+            "s" | "soru" | "q" => {
+                // A question after a PÇ list starts the next label.
+                if !questions.is_empty() && !outcomes.is_empty() {
+                    flush(&mut labels, &mut questions, &mut outcomes);
                 }
+                let question = format!("S{number}");
+                if !questions.contains(&question) {
+                    questions.push(question);
+                }
+                listing = false;
             }
+            "pc" => {
+                listing = true;
+                push_outcome(&mut outcomes, number);
+            }
+            "" if listing && separated => push_outcome(&mut outcomes, number),
+            _ => listing = false,
         }
     }
-    flush(&mut questions, &mut outcomes);
+    flush(&mut labels, &mut questions, &mut outcomes);
     labels
+}
+
+fn push_outcome(outcomes: &mut Vec<LearningOutcomeId>, number: u32) {
+    if number == 0 {
+        return;
+    }
+    if let Ok(outcome) = LearningOutcomeId::new(format!("PÇ{number}")) {
+        if !outcomes.contains(&outcome) {
+            outcomes.push(outcome);
+        }
+    }
 }
 
 struct QuestionText {
@@ -353,8 +406,20 @@ struct QuestionText {
     summed: bool,
 }
 
-/// `S.1.`, `S1`, `S.2`, `Soru 3`, `SORU-4)` at the start of a paragraph.
-fn question_number(paragraph: &str) -> Option<QuestionId> {
+/// How a paragraph starts a question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Heading {
+    /// `S.1.`, `S1)`, `S1:`, `Soru 3`, `SORU-4)`.
+    Marked,
+    /// `S1 Aşağıdaki…`: also how a note names a question (`S1 ve S2
+    /// zorunludur`), so only when no marked heading has the number.
+    Plain,
+    /// `1.`, `2)`, `3-`: only in a text with no `S` headings at all.
+    Bare,
+}
+
+/// The question a paragraph starts, if it starts one.
+fn question_number(paragraph: &str) -> Option<(QuestionId, Heading)> {
     // Fold characters but keep spaces: `S.2 Aşağıdaki` must not read as `S.2a...`.
     let folded: String = paragraph
         .trim_start()
@@ -362,26 +427,67 @@ fn question_number(paragraph: &str) -> Option<QuestionId> {
         .take(12)
         .map(fold_char)
         .collect();
-    let rest = folded
+    let (rest, heading) = match folded
         .strip_prefix("soru")
-        .or_else(|| folded.strip_prefix('s'))?;
-    let rest = rest.trim_start_matches(['.', '-', ':', ' ']);
+        .map(|rest| (rest, true))
+        .or_else(|| {
+            folded
+                .strip_prefix('s')
+                .map(|rest| (rest, rest.starts_with('.')))
+        }) {
+        Some((rest, marked)) => (
+            rest.trim_start_matches(['.', '-', ':', ' ']),
+            if marked {
+                Heading::Marked
+            } else {
+                Heading::Plain
+            },
+        ),
+        None => (folded.as_str(), Heading::Bare),
+    };
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
+    if digits.is_empty() || (heading == Heading::Bare && digits.len() > 2) {
         return None;
     }
     let after = rest[digits.len()..].chars().next();
     if after.is_some_and(|c| c.is_alphanumeric()) {
         return None;
     }
-    QuestionId::new(digits).ok()
+    let punctuated = after.is_some_and(|c| matches!(c, '.' | ')' | ':' | '-'));
+    let heading = match heading {
+        Heading::Plain if punctuated => Heading::Marked,
+        // `S3` alone: a table cell, a state's name.
+        Heading::Plain if after.is_none() => return None,
+        Heading::Bare if !punctuated => return None,
+        heading => heading,
+    };
+    Some((QuestionId::new(digits).ok()?, heading))
 }
 
 fn question_texts(body: &Part) -> Vec<QuestionText> {
+    let headings: Vec<Option<(QuestionId, Heading)>> =
+        body.paragraphs.iter().map(|p| question_number(p)).collect();
+    let marked: Vec<&QuestionId> = headings
+        .iter()
+        .flatten()
+        .filter(|(_, h)| *h == Heading::Marked)
+        .map(|(id, _)| id)
+        .collect();
+    let lettered = headings.iter().flatten().any(|(_, h)| *h != Heading::Bare);
+    let starts = |heading: &Option<(QuestionId, Heading)>| -> Option<QuestionId> {
+        let (id, kind) = heading.as_ref()?;
+        let starts = match kind {
+            Heading::Marked => true,
+            Heading::Plain => !marked.contains(&id),
+            Heading::Bare => !lettered,
+        };
+        starts.then(|| id.clone())
+    };
     let mut texts: Vec<QuestionText> = Vec::new();
     let mut block: Vec<&str> = Vec::new();
-    let flush = |texts: &mut Vec<QuestionText>, block: &[&str]| {
-        let Some(id) = block.first().and_then(|p| question_number(p)) else {
+    let mut current: Option<QuestionId> = None;
+    let flush = |texts: &mut Vec<QuestionText>, id: Option<QuestionId>, block: &[&str]| {
+        let Some(id) = id else {
             return;
         };
         if texts.iter().any(|t| t.id == id) {
@@ -417,21 +523,35 @@ fn question_texts(body: &Part) -> Vec<QuestionText> {
             summed,
         });
     };
-    for paragraph in &body.paragraphs {
-        if question_number(paragraph).is_some() {
-            flush(&mut texts, &block);
+    for (paragraph, heading) in body.paragraphs.iter().zip(&headings) {
+        if let Some(id) = starts(heading) {
+            flush(&mut texts, current.take(), &block);
             block.clear();
+            current = Some(id);
         }
-        if !block.is_empty() || question_number(paragraph).is_some() {
+        if current.is_some() {
             block.push(paragraph);
         }
     }
-    flush(&mut texts, &block);
+    flush(&mut texts, current, &block);
     texts
 }
 
+/// A stated score: at most two decimals (`1.000` may be a thousand), more
+/// than zero and not absurd.
 fn parse_number(text: &str) -> Option<ScoreValue> {
+    if text
+        .rsplit_once(['.', ','])
+        .is_some_and(|(_, decimals)| decimals.len() > 2)
+    {
+        return None;
+    }
     ScoreValue::from_decimal(&text.replace(',', ".")).ok()
+}
+
+/// A question's maximum: more than nothing, at most a thousand points.
+fn plausible(value: ScoreValue) -> Option<ScoreValue> {
+    (value > ScoreValue::ZERO && value.micro_points() <= 1_000_000_000).then_some(value)
 }
 
 fn numbers(text: &str) -> Vec<String> {
@@ -451,8 +571,43 @@ fn numbers(text: &str) -> Vec<String> {
     found
 }
 
-/// Points stated in a text: the last `(... puan)` group, else `N puan`.
-/// `(3*10=30 puan)` → 30, `(3x10 puan)` → 30, `(12,5 Puan)` → 12.5.
+/// Whether a text about points is a note rather than a question's maximum:
+/// the whole exam's (`toplam 100 puan`, `100 puan üzerinden`) or a
+/// deduction (`her yanlış 2 puan götürür`).
+fn is_note(text: &str) -> bool {
+    let folded: String = text.chars().map(fold_char).collect();
+    folded.split(|c: char| !c.is_alphanumeric()).any(|word| {
+        word == "her"
+            || word == "eksi"
+            || [
+                "toplam",
+                "uzerinden",
+                "yanlis",
+                "gotur",
+                "kesil",
+                "bonus",
+                "ekstra",
+            ]
+            .iter()
+            .any(|stem| word.starts_with(stem))
+    })
+}
+
+/// The number right before `puan` in a text: `10 puan, 2 şık` → 10.
+fn number_before_points(text: &str) -> Option<(ScoreValue, String)> {
+    let chars: Vec<char> = text.chars().collect();
+    let folded: String = chars.iter().map(|&c| fold_char(c)).collect();
+    let at = folded.find("puan")?;
+    let before: String = chars[..folded[..at].chars().count()].iter().collect();
+    let number = numbers(&before).pop()?;
+    parse_number(&number).map(|v| (v, format!("{number} puan")))
+}
+
+/// Points stated in a text: the last `(... puan)` group that states only
+/// points, else the number before `puan` in another group or, without one,
+/// in the text; notes about the whole exam or deductions are no maximum.
+/// `(3*10=30 puan)` → 30, `(3x10 puan)` → 30, `(5+5 puan)` → 10,
+/// `(12,5 Puan)` → 12.5, `(20 puan) (Her yanlış 2 puan götürür)` → 20.
 pub fn points(text: &str) -> Option<(ScoreValue, String)> {
     let mut groups = Vec::new();
     let mut start = None;
@@ -467,7 +622,17 @@ pub fn points(text: &str) -> Option<(ScoreValue, String)> {
             _ => {}
         }
     }
-    if let Some(group) = groups.into_iter().rev().find(|g| fold(g).contains("puan")) {
+    let groups: Vec<&str> = groups
+        .into_iter()
+        .filter(|g| fold(g).contains("puan"))
+        .collect();
+    let only_points = |group: &str| {
+        fold(group)
+            .replace("puan", "")
+            .chars()
+            .all(|c| c.is_ascii_digit() || "(),.*x×=+%".contains(c))
+    };
+    let found = if let Some(group) = groups.iter().rev().find(|g| only_points(g)) {
         let inner = group.trim_matches(|c| c == '(' || c == ')');
         let value = if let Some((_, after)) = inner.rsplit_once('=') {
             numbers(after).first().and_then(|n| parse_number(n))
@@ -479,18 +644,84 @@ pub fn points(text: &str) -> Option<(ScoreValue, String)> {
             match values.as_slice() {
                 [only] => Some(*only),
                 [a, b] if inner.contains(['*', 'x', 'X', '×']) => product(*a, *b),
+                many if many.len() > 1 && inner.contains('+') => many
+                    .iter()
+                    .try_fold(ScoreValue::ZERO, |sum, v| sum.checked_add(*v).ok()),
                 _ => None,
             }
         };
-        return value.map(|v| (v, group.to_owned()));
-    }
-    // `... 15 puan` without parentheses: the number right before the word.
-    let chars: Vec<char> = text.chars().collect();
-    let folded: String = chars.iter().map(|&c| fold_char(c)).collect();
-    let at = folded.find("puan")?;
-    let before: String = chars[..folded[..at].chars().count()].iter().collect();
-    let number = numbers(&before).pop()?;
-    parse_number(&number).map(|v| (v, format!("{number} puan")))
+        value.map(|v| (v, (*group).to_owned()))
+    } else if let Some(group) = groups.iter().rev().find(|g| !is_note(g)) {
+        number_before_points(group).map(|(v, _)| (v, (*group).to_owned()))
+    } else {
+        // `... 15 puan` without parentheses: the number right before the
+        // word, in the text without its notes.
+        let mut rest = text.to_owned();
+        for group in &groups {
+            rest = rest.replace(group, " ");
+        }
+        if is_note(&rest) {
+            return None;
+        }
+        number_before_points(&rest)
+    };
+    let (value, source) = found?;
+    Some((plausible(value)?, source))
+}
+
+/// The course code (`BİLM374`) and name in the `Dersin Kodu ve Adı` value,
+/// however they are joined: `BİLM374-2022-YAPAY ZEKA`, `BİLM374 YAPAY ZEKA`,
+/// `BİLM-374-…`, `Yapay Zeka (BİLM374)`. Without a code-shaped part (letters
+/// then a three or four digit number) the first hyphen-separated part.
+fn course_code_and_name(course: &str) -> (Option<String>, Option<String>) {
+    let chars: Vec<char> = course.chars().collect();
+    let found = (0..chars.len()).find_map(|start| {
+        if !chars[start].is_alphabetic() || start > 0 && chars[start - 1].is_alphanumeric() {
+            return None;
+        }
+        let mut i = start;
+        while i < chars.len() && chars[i].is_alphabetic() {
+            i += 1;
+        }
+        let letters = i - start;
+        while i < chars.len() && matches!(chars[i], ' ' | '-' | '–') && i - start - letters < 3 {
+            i += 1;
+        }
+        let digits_start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        let digits = i - digits_start;
+        let ends = chars.get(i).is_none_or(|c| !c.is_alphanumeric());
+        ((2..=6).contains(&letters) && (3..=4).contains(&digits) && ends).then(|| {
+            let code: String = chars[start..start + letters]
+                .iter()
+                .chain(&chars[digits_start..i])
+                .collect();
+            (code.to_uppercase(), start, i)
+        })
+    });
+    let Some((code, start, end)) = found else {
+        let segments: Vec<&str> = course.split('-').map(str::trim).collect();
+        let name = (segments.len() > 1).then(|| segments[segments.len() - 1].to_owned());
+        return (segments.first().map(|s| (*s).to_owned()), name);
+    };
+    let segments: Vec<&str> = course
+        .split(['-', '–'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let name = if segments.len() > 1 && start == 0 {
+        segments.last().map(|s| (*s).to_owned())
+    } else {
+        let rest: String = chars[..start].iter().chain(&chars[end..]).collect();
+        let rest = rest
+            .replace(['(', ')'], " ")
+            .trim_matches(|c: char| c.is_whitespace() || c == '-' || c == '–')
+            .to_owned();
+        (!rest.is_empty()).then_some(rest)
+    };
+    (Some(code), name)
 }
 
 /// Exact product of two scores (e.g. `3*10`), if it has at most two decimals.
@@ -523,16 +754,12 @@ fn metadata(parts: &[&Part]) -> ExamMetadata {
     meta.date = value_after("Tarih/Saat");
     meta.instructor = value_after("Dersin Sorumlusu");
     if let Some(course) = &meta.course {
-        let segments: Vec<&str> = course.split('-').map(str::trim).collect();
-        meta.course_code = segments.first().map(|s| (*s).to_owned());
-        if segments.len() > 1 {
-            meta.course_name = segments.last().map(|s| (*s).to_owned());
-        }
+        (meta.course_code, meta.course_name) = course_code_and_name(course);
     }
     let paragraphs: Vec<&String> = parts.iter().flat_map(|p| &p.paragraphs).collect();
     if let Some(title) = paragraphs
         .iter()
-        .find(|p| fold(p).contains("egitim-ogretimyili"))
+        .find(|p| alphanumeric(p).contains("egitimogretimyili"))
     {
         let years: Vec<String> = numbers(title)
             .into_iter()
@@ -541,7 +768,7 @@ fn metadata(parts: &[&Part]) -> ExamMetadata {
         if years.len() >= 2 {
             meta.academic_year = Some(format!("{}-{}", years[0], years[1]));
         }
-        let folded = fold(title);
+        let folded = alphanumeric(title);
         meta.term = [("guz", "Güz"), ("bahar", "Bahar"), ("yaz", "Yaz")]
             .iter()
             .find(|(key, _)| folded.contains(&format!("yili{key}")))
@@ -550,6 +777,7 @@ fn metadata(parts: &[&Part]) -> ExamMetadata {
             ("butunleme", "Bütünleme"),
             ("mazeret", "Mazeret"),
             ("final", "Final"),
+            ("yariyilsonu", "Final"),
             ("vize", "Vize"),
             ("arasinav", "Vize"),
         ]
@@ -612,7 +840,7 @@ mod tests {
             ("SORU-5", "5"),
         ] {
             assert_eq!(
-                question_number(text),
+                question_number(text).map(|(id, _)| id),
                 Some(QuestionId::new(id).unwrap()),
                 "{text}"
             );
@@ -657,7 +885,15 @@ mod tests {
             [one("S1", &["PÇ2"]), one("S2", &["PÇ1", "PÇ3"])]
         );
         assert!(labels("Soru-PÇ İlişkisi").is_empty());
-        assert!(labels("(S5)").is_empty());
+        // A question printed without its PÇ is kept, with none.
+        assert_eq!(labels("(S5)"), [one("S5", &[])]);
+        // Points or weights next to a PÇ are not outcomes; spellings agree.
+        assert_eq!(labels("(S1)-PÇ2 (20 puan)"), [one("S1", &["PÇ2"])]);
+        assert_eq!(
+            labels("(S1)-PÇ1(%60), PÇ2(%40)"),
+            [one("S1", &["PÇ1", "PÇ2"])]
+        );
+        assert_eq!(labels("(Soru 1)-pç01"), [one("S1", &["PÇ1"])]);
     }
 
     #[test]

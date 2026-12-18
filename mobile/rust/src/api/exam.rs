@@ -48,6 +48,9 @@ pub(crate) fn warning_text(warning: &ImportWarning) -> String {
         ImportWarning::QuestionNotInTable(id) => {
             format!("S{id} metinde var ama Soru-PÇ tablosunda yok.")
         }
+        ImportWarning::DuplicateQuestion(id) => {
+            format!("S{id} Soru-PÇ tablosunda birden fazla sütunda yazıyor; düzeltin.")
+        }
     }
 }
 

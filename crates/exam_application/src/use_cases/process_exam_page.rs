@@ -12,6 +12,10 @@ use exam_core::domain::{
 };
 use std::fmt;
 
+/// The confidence an exact roster match needs when a classmate's number is
+/// one digit away (a single misread from it).
+const NEIGHBOUR_CONFIDENCE: f32 = 0.995;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum ProcessPageError {
     Analyzer(AnalyzerError),
@@ -445,6 +449,27 @@ where
         match roster.resolve(recognised) {
             RosterMatch::Exact(entry) => {
                 propose(session, entry);
+                // Class numbers run in sequence: a classmate one digit away is
+                // a single misread from this match, so only a number read
+                // beyond doubt is taken without a look.
+                let beyond_doubt = field
+                    .confidence
+                    .is_some_and(|c| c.value() >= NEIGHBOUR_CONFIDENCE);
+                if accepted && !beyond_doubt {
+                    if let Some(neighbour) = roster.neighbour_of(recognised) {
+                        issues.push(ReviewIssue::new(
+                            ReviewReason::RosterNearMatch,
+                            "student number",
+                            Some(format!(
+                                "read {recognised} ({}); one digit from {} {}",
+                                entry.name,
+                                neighbour.number.as_str(),
+                                neighbour.name
+                            )),
+                            region.clone(),
+                        ));
+                    }
+                }
                 if !accepted {
                     self.review_if_low_confidence(
                         field,

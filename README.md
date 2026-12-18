@@ -114,14 +114,51 @@ straight to scanning. The Word import and the roster remain optional.
 another, the Soru-PÇ table is outlined on the preview, and each sheet is saved with a green tick
 (amber when a value needs checking) as soon as it is read, without taking photos. The sheet found
 in one frame is tracked in the next (about 20 ms instead of a 180 ms full search), the readings of
-consecutive frames are combined (agreeing frames raise the confidence; much blurred frames are left
-out), and reading stops when one more frame would hardly change the combined reading (the stopping
+consecutive frames are combined (agreeing frames outvote others but do not raise the confidence:
+frames of one sheet are no independent witnesses, the same ink misread once is misread again; much
+blurred frames are left out), and reading stops when one more frame would hardly change the combined reading (the stopping
 rule of Bulatov, Fedotova and Arlazarov, ICPR 2020). A saved sheet is recognised when shown again
 by its handwriting together with its values, so it is not saved twice; the student number is not
-used for that, since it is the field most often misread. The Excel report is rewritten after every
-saved sheet. On the Android emulator a tracked frame takes about 140 ms and a sheet is saved
+used for that, since it is the field most often misread. A sheet is taken as checked without the
+instructor (green tick) only when every value is certain and consistent and its number is a student
+of the class list; without a class list nothing can check the number, so every sheet is saved for a
+look. Each sheet's course code and exam kind are read from its header: a sheet of another course or
+exam is not saved, and one whose header does not read is saved for review. The Excel report is
+rewritten after every saved sheet. On the Android emulator a tracked frame takes about 140 ms and a sheet is saved
 0.2–0.9 s after it comes into view. Holding the phone sideways over the top of the sheet (header and
 table only) also works.
+
+**Adversarial testing.** Four "red team" agents tried to break the photo reading, the handwriting
+values, the exam import and Excel export, and live scanning; each finding was reproduced, fixed and
+kept as a test where it describes the expected behaviour (`crates/exam_import/tests/redteam_import.rs`,
+`crates/exam_infrastructure/tests/redteam_parsers.rs`, `mobile/rust/src/redteam_export.rs`,
+`mobile/test/redteam_roster_test.dart`). Among what was fixed:
+- Word import:
+  - a note naming a question, or a deduction note, taken for its points;
+  - `PÇ1`/`Pç1`/`PC1`/`PÇ01` counted as different PÇ, and weights next to a PÇ taken for PÇ;
+  - a question printed without a PÇ dropped from the exam;
+  - a small file that unpacks to gigabytes.
+- Excel export:
+  - a score above a maximum entered later exported as confirmed;
+  - a sheet scanned twice counted twice;
+  - questions without a maximum left out;
+  - one very long name breaking the report.
+- Class list, course and exam matching:
+  - quoted or re-ordered CSV columns dropped or misread;
+  - course codes one letter apart (`BİLM`/`BLM`) taken for the same course;
+  - a sheet of another group or midterm filed under an existing exam.
+- Live scanning:
+  - a blank total counted as accepted, which skipped the sum check;
+  - confidence inflated by agreeing frames;
+  - sheets taken as checked although the reader flagged the student.
+
+Still open, measured on the real midterm photo with written-in digits:
+- A sheet turned sideways, taken close up or partly out of frame is still found, but its cells can
+  land a third of a cell off, so a "13" may read as a certain "3". Accepted wrong values rise from
+  2.8% to 8–25%; the sum check catches most of them.
+- Circled scores are read as 0.
+- A decimal point is often lost (20.5 → 205; only the maximum catches it).
+- The same digit misread in a score and in the total passes the sum check.
 
 **Test recordings.** The record button on the scanning screen keeps every camera frame. Once the
 sheets are checked, the exam page shares the recording with the confirmed values as a zip; on a

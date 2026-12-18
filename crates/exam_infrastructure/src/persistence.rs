@@ -15,6 +15,12 @@ impl InMemorySessionRepository {
     pub fn get(&self, session_id: &str) -> Option<&ExamSession> {
         self.sessions.get(session_id)
     }
+
+    /// Takes a finished session out, so that sessions of one frame each do
+    /// not pile up over a long scan.
+    pub fn remove(&mut self, session_id: &str) -> Option<ExamSession> {
+        self.sessions.remove(session_id)
+    }
 }
 
 impl SessionRepository for InMemorySessionRepository {

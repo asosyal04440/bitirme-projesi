@@ -31,6 +31,9 @@ class _ExamSetupPageState extends State<ExamSetupPage> {
   final _maximums = <String, String>{};
   List<RosterStudent> _roster = const [];
   String? _rosterFile;
+
+  /// What the roster file had that could not be used, told to the instructor.
+  String _rosterNote = '';
   bool _busy = false;
 
   late final String? _mismatch = courseMismatch(widget.course, widget.info);
@@ -48,9 +51,18 @@ class _ExamSetupPageState extends State<ExamSetupPage> {
     if (picked.isEmpty) return;
     final file = picked.single;
     final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    final roster = readRoster(text);
     setState(() {
-      _roster = parseRoster(text);
+      _roster = roster.students;
       _rosterFile = file.name;
+      _rosterNote = [
+        if (roster.unread.isNotEmpty)
+          '${roster.unread.length} satırın numarası okunamadı (Excel numarayı '
+              'bilimsel gösterime çevirmiş olabilir)',
+        if (roster.duplicates.isNotEmpty)
+          '${roster.duplicates.length} numara birden fazla kez yazıyor; '
+              'ilki alındı',
+      ].map((n) => ' · $n').join();
     });
   }
 
@@ -155,7 +167,7 @@ class _ExamSetupPageState extends State<ExamSetupPage> {
             child: Text(
               _rosterFile == null
                   ? 'Liste seç (CSV)'
-                  : '$_rosterFile · ${_roster.length} öğrenci',
+                  : '$_rosterFile · ${_roster.length} öğrenci$_rosterNote',
             ),
           ),
           const SizedBox(height: 24),

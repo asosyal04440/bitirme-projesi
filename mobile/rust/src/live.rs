@@ -58,11 +58,17 @@ const OTHER_EXAM_FRAMES: usize = 2;
 /// Frames the course code and the exam kind are read in at most; a sheet
 /// where they do not read (a hand over them, glare) is read as this exam's.
 const HEADER_TRIES: usize = 4;
+/// The largest camera frame taken, in pixels (a 50 megapixel sensor).
+const MAX_FRAME_PIXELS: usize = 50_000_000;
 /// Review reasons that mean the values cannot be right yet.
-const BLOCKING: [&str; 3] = [
+const BLOCKING: [&str; 6] = [
     "total_mismatch",
     "score_exceeds_maximum",
     "ambiguous_corrected_score",
+    // Who the student is, and whether the sheet is this exam's.
+    "roster_near_match",
+    "student_number_length",
+    "header_unverified",
 ];
 
 #[derive(Default)]
@@ -109,6 +115,12 @@ impl Votes {
         self.other
             .iter()
             .find(|v| self.other.iter().filter(|o| o == v).count() >= OTHER_EXAM_FRAMES)
+    }
+
+    /// This exam's value was read on the sheet, not only assumed after
+    /// [`HEADER_TRIES`] frames where nothing readable was seen.
+    fn confirmed(&self) -> bool {
+        self.same && self.other_value().is_none()
     }
 
     fn count(&mut self, seen: Option<HeaderSeen>) {
@@ -230,30 +242,6 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
         state.course = Votes::default();
         state.kind = Votes::default();
     }
-    // A sheet of another course, or of another exam of this course, laid
-    // among this exam's (the same form, so everything else reads): the
-    // header's course code and the title's exam kind are read until they
-    // agree or disagree, and such a sheet is not saved.
-    if sharp {
-        if reader.checks_course() && !state.course.decided() {
-            state.course.count(reader.course_on(rgb, &located));
-        }
-        if reader.checks_kind() && !state.kind.decided() {
-            state.kind.count(reader.kind_on(rgb, &located));
-        }
-    }
-    let other = OtherExam {
-        course: state.course.other_value().cloned(),
-        kind: state.kind.other_value().cloned(),
-    };
-    if other.course.is_some() || other.kind.is_some() {
-        state.ink = Some(ink);
-        state.recent.clear();
-        return Ok(ScanUpdate {
-            other_exam: Some(other),
-            ..update(ScanState::OtherExam, table, None, 0)
-        });
-    }
     state.seen += 1;
     if other_sheet || state.ink.is_none() {
         state.ink = Some(ink.clone());
@@ -277,10 +265,38 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
     {
         return Ok(update(ScanState::AlreadySaved, table, None, frames));
     }
+    // A sheet of another course, or of another exam of this course, laid
+    // among this exam's (the same form, so everything else reads): the
+    // header's course code and the title's exam kind are read until they
+    // agree or disagree, and such a sheet is not saved. They are read on
+    // sharp frames only, but every frame counts as a try: a sheet whose
+    // header never reads is saved for review, not held up.
+    if reader.checks_course() && !state.course.decided() {
+        state
+            .course
+            .count(sharp.then(|| reader.course_on(rgb, &located)).flatten());
+    }
+    if reader.checks_kind() && !state.kind.decided() {
+        state
+            .kind
+            .count(sharp.then(|| reader.kind_on(rgb, &located)).flatten());
+    }
+    let other = OtherExam {
+        course: state.course.other_value().cloned(),
+        kind: state.kind.other_value().cloned(),
+    };
+    if other.course.is_some() || other.kind.is_some() {
+        state.recent.clear();
+        state.seen = 0;
+        return Ok(ScanUpdate {
+            other_exam: Some(other),
+            ..update(ScanState::OtherExam, table, None, 0)
+        });
+    }
     let id = sheet_id();
     let result = reader.sheet_result(id.clone(), rgb, &fused, false)?;
 
-    let verified = certain(&result);
+    let verified = certain(&result, reader.has_roster());
     let settled = frames >= 2 && expected_change(&state.recent) <= STOP_CHANGE;
     let header_known = (!reader.checks_course() || state.course.decided())
         && (!reader.checks_kind() || state.kind.decided());
@@ -289,7 +305,24 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
             || frames >= WINDOW
             || state.seen >= LONGEST)
     {
-        let result = reader.sheet_result(id, rgb, &fused, true)?;
+        let mut result = reader.sheet_result(id, rgb, &fused, true)?;
+        // A header that never read is no proof the sheet is this exam's.
+        let unverified = [
+            (
+                reader.checks_course() && !state.course.confirmed(),
+                "course code",
+            ),
+            (reader.checks_kind() && !state.kind.confirmed(), "exam kind"),
+        ];
+        for (_, field) in unverified.iter().filter(|(missing, _)| *missing) {
+            result.issues.push(crate::api::reader::IssueResult {
+                reason: "header_unverified".to_owned(),
+                field: (*field).to_owned(),
+                detail: None,
+            });
+            result.requires_review = true;
+        }
+        let verified = verified && unverified.iter().all(|(missing, _)| !missing);
         state.saved.push(Saved {
             ink: sheet_ink,
             texts,
@@ -399,8 +432,14 @@ fn cell_sharpness(rgb: &RgbImage, reading: &SheetReading) -> f32 {
     }
 }
 
-/// Every score and the total accepted and consistent, the number clear.
-fn certain(result: &SheetResult) -> bool {
+/// Every score and the total accepted and consistent, the number clear and
+/// its student one of the class list's. Without a class list nothing checks
+/// the number (a digit misread at 0.999 files the grade under a stranger),
+/// so no sheet is taken as checked: each is saved for the instructor's look.
+fn certain(result: &SheetResult, has_roster: bool) -> bool {
+    if !has_roster || result.student_name.is_none() {
+        return false;
+    }
     let number_clear = result
         .cells
         .iter()
@@ -455,7 +494,9 @@ fn same_sheet(saved: &Saved, ink: &[f32], texts: &[String]) -> bool {
         .zip(texts)
         .filter(|(a, b)| !a.is_empty() || !b.is_empty());
     let (count, equal) = written.fold((0, 0), |(n, e), (a, b)| (n + 1, e + usize::from(a == b)));
-    count == 0 || 2 * equal >= count
+    // A corrected sheet shown again differs in a cell or two and is saved
+    // again; noise between two scans of one sheet seldom changes more.
+    count == 0 || count - equal <= (count / 4).max(1)
 }
 
 /// What was read in each cell of `reading`.
@@ -527,6 +568,17 @@ pub(crate) fn frame_to_rgb(frame: &CameraFrame) -> anyhow::Result<RgbImage> {
     if width == 0 || height == 0 {
         bail!("empty camera frame");
     }
+    // Far beyond any camera: a size that does not fit in memory is refused
+    // before anything is allocated.
+    if width
+        .checked_mul(height)
+        .is_none_or(|pixels| pixels > MAX_FRAME_PIXELS)
+    {
+        bail!("camera frame of {width}x{height} is too large");
+    }
+    if !frame.rotation.is_multiple_of(90) {
+        bail!("camera frame rotated by {} degrees", frame.rotation);
+    }
     let plane = |index: usize| {
         frame
             .planes
@@ -537,6 +589,9 @@ pub(crate) fn frame_to_rgb(frame: &CameraFrame) -> anyhow::Result<RgbImage> {
     match frame.format {
         FrameFormat::Yuv420 => {
             let (y, u, v) = (plane(0)?, plane(1)?, plane(2)?);
+            if (y.row_stride as usize) < width * y.pixel_stride.max(1) as usize {
+                bail!("Y plane rows are shorter than the frame");
+            }
             for row in 0..height {
                 for col in 0..width {
                     let luma = f32::from(
@@ -563,6 +618,9 @@ pub(crate) fn frame_to_rgb(frame: &CameraFrame) -> anyhow::Result<RgbImage> {
         }
         FrameFormat::Bgra8888 | FrameFormat::Rgba8888 => {
             let p = plane(0)?;
+            if (p.row_stride as usize) < width * 4 {
+                bail!("camera frame rows are shorter than the frame");
+            }
             let order = if matches!(frame.format, FrameFormat::Bgra8888) {
                 [2, 1, 0]
             } else {
