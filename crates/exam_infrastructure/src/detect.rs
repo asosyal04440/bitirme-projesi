@@ -549,9 +549,14 @@ pub fn table_rows_in(
                 y(lines[block[3]].0),
             ) >= LABEL_LIKENESS
         };
+        // Of the blocks at home, the one nearest home: on a photo taken from
+        // afar a row is a few template pixels, and the block one row lower
+        // (handwriting crossing its lines) may be about as table-like.
+        let home = |block: &[usize; 4]| (y(lines[block[1]].0) - expected.score.0).abs();
         let [a, b, c, d] = candidates
             .iter()
-            .find(|(_, block)| at_home(block))
+            .filter(|(_, block)| at_home(block))
+            .min_by(|(sa, x), (sb, y)| home(x).total_cmp(&home(y)).then(sa.total_cmp(sb)))
             .or_else(|| candidates.iter().find(|(_, block)| labelled(block)))
             .map(|(_, block)| *block)?;
         Some([lines[a].0, lines[b].0, lines[c].0, lines[d].0])

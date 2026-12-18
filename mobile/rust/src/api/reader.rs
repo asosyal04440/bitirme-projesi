@@ -863,7 +863,7 @@ pub struct ReportSheet {
 
 /// A photo as the camera meant it: phones store a turned photo with the
 /// turn written beside it (EXIF), not applied.
-fn decode_photo(bytes: &[u8]) -> anyhow::Result<image::RgbImage> {
+pub(crate) fn decode_photo(bytes: &[u8]) -> anyhow::Result<image::RgbImage> {
     use image::ImageDecoder;
     let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()?
