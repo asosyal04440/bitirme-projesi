@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 
 import 'definition_json.dart';
 import 'src/rust/api/definition.dart';
@@ -109,6 +112,14 @@ class CourseEntry {
   String get id => stored.id;
   String get code => stored.code;
 
+  /// The class list: the one its exams were given (they share it).
+  List<RosterStudent> get roster =>
+      exams
+          .map((e) => e.stored.roster)
+          .where((r) => r.isNotEmpty)
+          .firstOrNull ??
+      const [];
+
   /// The name the instructor typed, or the one read from an exam's Word file.
   String? get name =>
       stored.name ??
@@ -167,6 +178,105 @@ class AppState extends ChangeNotifier {
       course.exams.add(entry);
     }
     correctionCount = await storage.correctionCount();
+    developer = File(await _developerFlag()).existsSync();
+    notifyListeners();
+  }
+
+  /// Shows the test tools (test recordings, diagnostics); switched by a long
+  /// press on the home page's title.
+  bool developer = false;
+
+  static Future<String> _developerFlag() async =>
+      '${(await getApplicationDocumentsDirectory()).path}/gelistirici';
+
+  Future<void> toggleDeveloper() async {
+    final flag = File(await _developerFlag());
+    developer = !developer;
+    if (developer) {
+      await flag.writeAsString('1');
+    } else if (flag.existsSync()) {
+      await flag.delete();
+    }
+    notifyListeners();
+  }
+
+  /// Names a course (the name read off a sheet may have lost its spaces).
+  Future<void> renameCourse(CourseEntry course, String name) async {
+    final trimmed = name.trim();
+    final stored = course.stored;
+    course.stored = StoredCourse(
+      id: stored.id,
+      code: stored.code,
+      name: trimmed.isEmpty ? null : trimmed,
+      createdAt: stored.createdAt,
+    );
+    await storage.renameCourse(stored.id, course.stored.name);
+    notifyListeners();
+  }
+
+  /// Copies the database to the app's folder on the shared storage
+  /// (`Android/data/<package>/files`), where a computer reaches it over USB.
+  /// Returns the folder, or null where there is none.
+  Future<String?> exportDatabase() async {
+    final target = await getExternalStorageDirectory();
+    if (target == null) return null;
+    final source = '${await getDatabasesPath()}/sinav_okuyucu.db';
+    for (final suffix in ['', '-wal', '-shm']) {
+      final file = File('$source$suffix');
+      if (file.existsSync()) {
+        await file.copy('${target.path}/sinav_okuyucu.db$suffix');
+      }
+    }
+    return target.path;
+  }
+
+  /// Gives every exam of the course the class list; sheets whose number is
+  /// on it get the student's name.
+  Future<void> setCourseRoster(
+    CourseEntry course,
+    List<RosterStudent> roster,
+  ) async {
+    final names = {for (final s in roster) s.number: s.name};
+    for (final (index, exam) in course.exams.indexed.toList()) {
+      final old = exam.stored;
+      final stored = StoredExam(
+        id: old.id,
+        courseId: old.courseId,
+        createdAt: old.createdAt,
+        docx: old.docx,
+        maximums: old.maximums,
+        roster: roster,
+        definition: old.definition,
+      );
+      await storage.updateRoster(old.id, roster);
+      final updated = ExamEntry(stored: stored, info: exam.info);
+      for (final record in exam.sheets) {
+        final r = record.result;
+        final name = names[r.studentNumber];
+        if (name == null || name == r.studentName) {
+          updated.sheets.add(record);
+          continue;
+        }
+        final again = SheetRecord(
+          id: record.id,
+          createdAt: record.createdAt,
+          confirmed: record.confirmed,
+          result: SheetResult(
+            sheetId: r.sheetId,
+            pageFound: r.pageFound,
+            studentNumber: r.studentNumber,
+            studentName: name,
+            cells: r.cells,
+            issues: r.issues,
+            outcomes: r.outcomes,
+            requiresReview: r.requiresReview,
+          ),
+        );
+        await storage.saveSheet(old.id, again);
+        updated.sheets.add(again);
+      }
+      course.exams[index] = updated;
+    }
     notifyListeners();
   }
 
@@ -179,9 +289,12 @@ class AppState extends ChangeNotifier {
 
   /// The saved exam a recognised sheet belongs to: same course code, kind,
   /// group and term (fields that could not be read are not compared) and the
-  /// same questions with the same PÇ. Null when no exam or more than one
-  /// fits (groups A and B with the group unread): then the sheet starts an
-  /// exam of its own rather than being filed under a guess.
+  /// same questions. The PÇ of a question are read off each sheet anew and
+  /// one may be read otherwise (a midterm was saved twice over "PÇ2-PÇ5"
+  /// read for "PÇ2-PÇ5-PÇ11"): the exam with the same PÇ is taken first,
+  /// else the only one with the same questions. Null when no exam or more
+  /// than one fits (groups A and B with the group unread): then the sheet
+  /// starts an exam of its own rather than being filed under a guess.
   ExamEntry? examFor(ExamDefinition definition) {
     final code = definition.courseCode;
     if (code == null) return null;
@@ -196,10 +309,26 @@ class AppState extends ChangeNotifier {
               same(e.info.group, definition.group) &&
               same(e.info.academicYear, definition.academicYear) &&
               same(e.info.term, definition.term) &&
-              _sameQuestions(e.info.questions, definition.questions),
+              _sameQuestionIds(e.info.questions, definition.questions),
         )
         .toList();
+    final samePc = fitting
+        .where((e) => _sameQuestions(e.info.questions, definition.questions))
+        .toList();
+    if (samePc.length == 1) return samePc.single;
     return fitting.length == 1 ? fitting.single : null;
+  }
+
+  /// The same question columns, whatever their PÇ.
+  static bool _sameQuestionIds(
+    List<QuestionInfo> saved,
+    List<DefinedQuestion> read,
+  ) {
+    final a = saved.map((q) => q.id.toUpperCase()).toSet();
+    final b = read.map((q) => q.printedId.toUpperCase()).toSet();
+    return saved.length == read.length &&
+        a.length == b.length &&
+        a.containsAll(b);
   }
 
   /// The same question columns, each with the same PÇ.
@@ -232,7 +361,7 @@ class AppState extends ChangeNotifier {
       createdAt: DateTime.now(),
       docx: Uint8List(0),
       maximums: const {},
-      roster: const [],
+      roster: course.roster,
       definition: definitionToJson(definition),
     );
     final entry = ExamEntry(stored: stored, info: await examInfo(stored));

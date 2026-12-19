@@ -139,9 +139,8 @@ class _LiveScanPageState extends State<LiveScanPage>
         title: Text(_recording ? 'Test kaydı başladı' : 'Test kaydı durdu'),
         description: Text(
           _recording
-              ? 'Kameradaki kareler saklanıyor. Kâğıtları okutun, sonra '
-                    'kontrol edip onaylayın.'
-              : 'Sınav sayfasından “Test kaydını paylaş” ile gönderin.',
+              ? 'Kamera görüntüleri kaydediliyor. Kâğıtları okutup onaylayın.'
+              : 'Sınav sayfasındaki kayıt düğmesiyle paylaşabilirsiniz.',
         ),
       ),
     );
@@ -352,24 +351,26 @@ class _TopBar extends StatelessWidget {
               ),
             ),
             _Pill(text: '$count kâğıt'),
-            IconButton(
-              tooltip: recording ? 'Test kaydını durdur' : 'Test kaydı',
-              icon: Icon(
-                LucideIcons.circleDot,
-                color: recording ? const Color(0xFFDC2626) : Colors.white70,
-                size: 20,
+            if (appState.developer) ...[
+              IconButton(
+                tooltip: recording ? 'Test kaydını durdur' : 'Test kaydı',
+                icon: Icon(
+                  LucideIcons.circleDot,
+                  color: recording ? const Color(0xFFDC2626) : Colors.white70,
+                  size: 20,
+                ),
+                onPressed: onRecord,
               ),
-              onPressed: onRecord,
-            ),
-            IconButton(
-              tooltip: 'Tanı bilgisi paylaş',
-              icon: const Icon(
-                LucideIcons.bug,
-                color: Colors.white70,
-                size: 20,
+              IconButton(
+                tooltip: 'Tanı bilgisi paylaş',
+                icon: const Icon(
+                  LucideIcons.bug,
+                  color: Colors.white70,
+                  size: 20,
+                ),
+                onPressed: onDiagnostic,
               ),
-              onPressed: onDiagnostic,
-            ),
+            ],
             ShadButton.secondary(
               size: ShadButtonSize.sm,
               enabled: onExcel != null,
@@ -472,21 +473,22 @@ class _StatusPanel extends StatelessWidget {
   String get _status => switch (update?.state) {
     ScanState.reading => 'Okunuyor…',
     ScanState.saved =>
-      update!.verified ? 'Okundu ve kaydedildi' : 'Kaydedildi, kontrol edin',
-    ScanState.alreadySaved => 'Bu kâğıt kaydedildi. Sıradakini gösterin.',
+      update!.verified
+          ? 'Kaydedildi'
+          : 'Kaydedildi, bakmanız gereken yerler var',
+    ScanState.alreadySaved => 'Bu kâğıt zaten kayıtlı. Sıradakine geçin.',
     ScanState.otherExam => _otherExam(update!.otherExam),
-    _ => 'Kâğıdı gösterin: başlık ve Soru–PÇ tablosu kadrajda olsun',
+    _ => 'Kâğıdı gösterin, başlık ve Soru-PÇ tablosu görünsün',
   };
 
   static String _otherExam(OtherExam? other) {
     if (other?.course != null) {
-      return 'Bu kâğıt başka bir derse ait (${other!.course}). Kaydedilmedi.';
+      return 'Bu kâğıt ${other!.course} dersine ait, kaydedilmedi.';
     }
     if (other?.kind != null) {
-      return 'Bu kâğıt bu dersin başka bir sınavına ait (${other!.kind}). '
-          'Kaydedilmedi.';
+      return 'Bu kâğıt bu dersin ${other!.kind} sınavına ait, kaydedilmedi.';
     }
-    return 'Bu kâğıt bu sınava ait değil. Kaydedilmedi.';
+    return 'Bu kâğıt bu sınava ait değil, kaydedilmedi.';
   }
 
   @override

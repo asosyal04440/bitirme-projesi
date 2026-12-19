@@ -85,6 +85,60 @@ class StudentSummary {
   }
 
   bool get allConfirmed => exams.every((e) => e.confirmed);
+
+  StudentExam? exam(String kind) => _of(kind);
+
+  /// The term average: Vize (or Mazeret) %40, Final %60. Null until both
+  /// grades are there.
+  double? get average => _weighted(slots['Vize'], _of('Final'));
+
+  /// Whether the Final (or the Bütünleme in its place) passes the course:
+  /// at least [finalMinimum] in it and an average of at least
+  /// [passingAverage]. Null until both grades are there.
+  bool? passesWith(StudentExam? finalExam) {
+    final grade = finalExam?.grade;
+    final average = _weighted(slots['Vize'], finalExam);
+    if (grade == null || average == null) return null;
+    return grade >= finalMinimum && average >= passingAverage;
+  }
+
+  /// Not passed with the Final: the student sits the Bütünleme.
+  bool get needsResit => passesWith(_of('Final')) == false;
+
+  /// The average with the Bütünleme in place of the Final.
+  double? get resitAverage => _weighted(slots['Vize'], _of('Bütünleme'));
+
+  static double? _weighted(StudentExam? midterm, StudentExam? finalExam) {
+    final a = midterm?.grade;
+    final b = finalExam?.grade;
+    if (a == null || b == null) return null;
+    return examWeights['Vize']! * a + examWeights['Final']! * b;
+  }
+}
+
+/// İnönü University: a student passes with at least this in the Final (or
+/// the Bütünleme) and an average (Vize %40, Final %60) of at least
+/// [passingAverage]; otherwise they sit the Bütünleme.
+const finalMinimum = 55.0;
+const passingAverage = 45.0;
+
+extension SheetGrade on StudentExam {
+  /// The grade on the sheet: the total written on it, else the sum of its
+  /// question scores.
+  double? get grade {
+    double? number(String? text) =>
+        text == null ? null : double.tryParse(text.trim().replaceAll(',', '.'));
+    final cells = sheet.result.cells;
+    final total = number(
+      cells.where((c) => c.field == 'Not').firstOrNull?.value,
+    );
+    if (total != null) return total;
+    final scores = cells
+        .where((c) => RegExp(r'^S\d+$').hasMatch(c.field))
+        .map((c) => number(c.value));
+    if (scores.isEmpty || scores.every((s) => s == null)) return null;
+    return scores.fold<double>(0, (sum, s) => sum + (s ?? 0));
+  }
 }
 
 /// The number written on a sheet: the roster match, else the value read or

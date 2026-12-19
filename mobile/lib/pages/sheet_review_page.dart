@@ -152,8 +152,25 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
       ]);
     }
     if (!mounted) return;
-    _toast(confirmed ? 'Kâğıt onaylandı' : 'Kâğıt kaydedildi', null);
-    Navigator.of(context).pop();
+    // After a confirmation the next sheet still to be checked opens, so the
+    // instructor goes through them without going back to the list.
+    final next = confirmed && !widget.fresh
+        ? widget.exam.sheets
+              .where((s) => !s.confirmed && s.id != widget.record.id)
+              .firstOrNull
+        : null;
+    if (next == null) {
+      _toast(confirmed ? 'Kâğıt onaylandı' : 'Kâğıt kaydedildi', null);
+      Navigator.of(context).pop();
+      return;
+    }
+    final left = widget.exam.sheets.where((s) => !s.confirmed).length;
+    _toast('Onaylandı', 'Sıradaki kâğıt açıldı, $left kâğıt kaldı.');
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => SheetReviewPage(exam: widget.exam, record: next),
+      ),
+    );
   }
 
   Future<void> _delete() async {
@@ -161,9 +178,7 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
       context: context,
       builder: (context) => ShadDialog.alert(
         title: const Text('Kâğıt silinsin mi?'),
-        description: const Text(
-          'Bu kâğıdın okunan değerleri ve fotoğraf parçaları silinir.',
-        ),
+        description: const Text('Bu geri alınamaz.'),
         actions: [
           ShadButton.outline(
             onPressed: () => Navigator.of(context).pop(false),
@@ -204,10 +219,7 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
       appBar: AppBar(
         backgroundColor: theme.colorScheme.background,
         surfaceTintColor: Colors.transparent,
-        title: Text(
-          widget.fresh ? 'Okunan kâğıt' : 'Kâğıt',
-          style: theme.textTheme.large,
-        ),
+        title: Text('Kâğıt', style: theme.textTheme.large),
         actions: [
           // Right after reading, what the reader saw can be shared (field tests).
           if (widget.fresh)
@@ -234,19 +246,19 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
             description: _result.studentName != null
                 ? Text(sheetStudentNumber(_result) ?? '')
                 : widget.exam.rosterSize > 0
-                ? const Text('Numara listede bulunamadı')
+                ? const Text('Numara listede yok')
                 : null,
             trailing: verified && _confirmedWithWarnings == null
                 ? const ShadBadge(child: Text('Onaylandı'))
-                : const ShadBadge.outline(child: Text('Kontrol bekliyor')),
+                : const ShadBadge.outline(child: Text('Bakılmadı')),
           ),
           const SizedBox(height: 12),
           if (!_result.pageFound) ...[
             const ShadAlert.destructive(
               icon: Icon(LucideIcons.circleAlert, size: 16),
-              title: Text('Kâğıt formu net tanınamadı'),
+              title: Text('Kâğıt tam tanınamadı'),
               description: Text(
-                'Başlık ve Soru–PÇ tablosu görünecek şekilde yeniden çekmeniz önerilir.',
+                'Başlık ve tablo görünecek şekilde tekrar çekmeyi deneyin.',
               ),
             ),
             const SizedBox(height: 12),
@@ -263,7 +275,7 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
           Text('Değerler', style: theme.textTheme.h4),
           const SizedBox(height: 4),
           Text(
-            'Fotoğraftaki hücreyle karşılaştırın; yanlışsa düzeltin, boşsa boş bırakın.',
+            'Her değeri yanındaki resimle karşılaştırın. Yanlışsa düzeltin.',
             style: theme.textTheme.muted,
           ),
           const SizedBox(height: 8),
@@ -290,9 +302,7 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
             leading: const Icon(LucideIcons.circleCheck, size: 16),
             onPressed: _confirm,
             child: Text(
-              _confirmedWithWarnings != null
-                  ? 'Uyarılara rağmen onayla'
-                  : 'Onayla ve kaydet',
+              _confirmedWithWarnings != null ? 'Yine de onayla' : 'Onayla',
             ),
           ),
           if (widget.fresh) ...[
@@ -301,7 +311,7 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
               width: double.infinity,
               enabled: !_busy,
               onPressed: () => _save(_result, confirmed: false),
-              child: const Text('Sonra kontrol et'),
+              child: const Text('Sonra bakarım'),
             ),
           ],
         ],

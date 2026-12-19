@@ -28,7 +28,7 @@ void main() {
       reviewText(
         const IssueResult(reason: 'low_confidence', field: 'question 2 score'),
       ),
-      'S2 puanı emin olunamadan okundu.',
+      'S2 puanı net okunamadı.',
     );
     expect(
       reviewText(

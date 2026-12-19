@@ -5,34 +5,34 @@ String reviewText(IssueResult issue) {
   final field = fieldText(issue.field);
   switch (issue.reason) {
     case 'low_confidence':
-      return '$field emin olunamadan okundu.';
+      return '$field net okunamadı.';
     case 'blank_field':
       return '$field boş görünüyor.';
     case 'ambiguous_corrected_score':
-      return '$field üzerinde düzeltme var; son yazılan değer kontrol edilmeli.';
+      return '$field üzerinde düzeltme var, son yazılan değere bakın.';
     case 'total_mismatch':
-      return 'Kâğıttaki toplam not, soru puanlarının toplamıyla tutmuyor.';
+      return 'Soru puanlarının toplamı nottan farklı.';
     case 'score_exceeds_maximum':
-      return '$field tam puandan büyük okundu.';
+      return '$field tam puandan büyük.';
     case 'invalid_candidate':
-      return '$field geçerli bir sayı olarak okunamadı.';
+      return '$field sayı olarak okunamadı.';
     case 'roster_near_match':
-      return 'Öğrenci numarası tek hane farkla listedeki bir öğrenciye uyuyor; doğrulayın.';
+      return 'Numara, listedeki bir öğrenciden tek hane farklı. Kontrol edin.';
     case 'unresolved_student_identity':
-      return 'Öğrenci belirlenemedi; numarayı kontrol edin.';
+      return 'Öğrenci bulunamadı, numaraya bakın.';
     case 'conflicting_question_score':
-      return '$field için çelişen değerler var.';
+      return '$field farklı yerlerde farklı okundu.';
     case 'student_number_length':
-      return 'Öğrenci numarası 11 hane değil (${issue.detail ?? ''}); kontrol edin.';
+      return 'Numara 11 hane değil (${issue.detail ?? ''}).';
     case 'header_unverified':
-      return 'Kâğıdın ders kodu ya da sınav türü okunamadı; bu sınavın kâğıdı olduğunu doğrulayın.';
+      return 'Kâğıdın dersi ya da sınav türü okunamadı. Bu sınava ait olduğundan emin olun.';
     case 'column_count':
       final parts = (issue.detail ?? '').split('/');
       return parts.length == 2
-          ? 'Kâğıttaki tabloda ${parts[0]} soru sütunu var, bu sınavda ${parts[1]} soru tanımlı. Puanlar yanlış sütunlardan okunmuş olabilir; sınavı kâğıttan yeniden kurun.'
-          : 'Bir sorunun hücresinde basılı çizginin iki yanında ayrı puanlar var: kâğıtta sınavdakinden fazla soru sütunu olabilir. Sınavı kâğıttan yeniden kurun.';
+          ? 'Kâğıtta ${parts[0]} soru var, bu sınavda ${parts[1]}. Puanlar kaymış olabilir. Sınavı silip kâğıttan yeniden kurun.'
+          : 'Bir hücrede iki ayrı puan var. Kâğıtta sınavdakinden fazla soru olabilir. Sınavı silip kâğıttan yeniden kurun.';
     case 'page_failed':
-      return 'Kâğıt işlenemedi. Fotoğrafı yeniden çekin.';
+      return 'Kâğıt okunamadı, tekrar deneyin.';
     default:
       return '$field kontrol edilmeli.';
   }

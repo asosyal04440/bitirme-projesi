@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -18,6 +21,48 @@ class StudentsTab extends StatefulWidget {
 class _StudentsTabState extends State<StudentsTab> {
   String _query = '';
 
+  /// Loads the class list (a CSV or text file, "number;name" per line) for
+  /// every exam of the course.
+  Future<void> _pickRoster() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['csv', 'txt'],
+    );
+    if (picked.isEmpty || !mounted) return;
+    final text = utf8.decode(
+      await picked.single.readAsBytes(),
+      allowMalformed: true,
+    );
+    final roster = readRoster(text);
+    if (roster.students.isEmpty) {
+      _toast(
+        'Listede öğrenci bulunamadı',
+        'Her satır numara;ad soyad biçiminde olmalı. Örnek: 12345678901;Ali Yılmaz',
+      );
+      return;
+    }
+    await appState.setCourseRoster(widget.course, roster.students);
+    if (!mounted) return;
+    final notes = [
+      if (roster.unread.isNotEmpty)
+        '${roster.unread.length} satırda numara okunamadı. Excel numarayı '
+            '1,2E+10 gibi yazmış olabilir.',
+      if (roster.duplicates.isNotEmpty)
+        '${roster.duplicates.length} numara iki kez geçiyor, ilki alındı.',
+    ];
+    _toast('${roster.students.length} öğrenci eklendi', notes.join(' '));
+    setState(() {});
+  }
+
+  void _toast(String title, String description) {
+    ShadToaster.of(context).show(
+      ShadToast(
+        title: Text(title),
+        description: description.isEmpty ? null : Text(description),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
@@ -32,15 +77,35 @@ class _StudentsTabState extends State<StudentsTab> {
                     (s.name?.toLowerCase().contains(query) ?? false),
               )
               .toList();
+    final roster = widget.course.roster;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SizedBox(height: 12),
+        ShadButton.outline(
+          leading: const Icon(LucideIcons.users, size: 16),
+          enabled: widget.course.exams.isNotEmpty,
+          onPressed: _pickRoster,
+          child: Text(
+            roster.isEmpty
+                ? 'Sınıf listesi yükle'
+                : 'Sınıf listesi: ${roster.length} öğrenci (değiştir)',
+          ),
+        ),
+        if (roster.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Liste yüklenince numaralar listeyle eşleşir, isimler de görünür.',
+              style: theme.textTheme.muted,
+            ),
+          ),
         const SizedBox(height: 12),
         if (students.isEmpty && unidentified.isEmpty)
           ShadCard(
             title: const Text('Henüz öğrenci yok'),
             description: const Text(
-              'Sınavlardan kâğıt okuttukça öğrenciler numaralarına göre burada toplanır.',
+              'Kâğıt okuttukça öğrenciler burada listelenir.',
             ),
           )
         else ...[
@@ -51,23 +116,22 @@ class _StudentsTabState extends State<StudentsTab> {
           ),
           const SizedBox(height: 8),
           Text(
-            '${students.length} öğrenci. Ders PÇ’si: vize %40 + final %60; '
-            'bütünleme finalin, mazeret vizenin yerine geçer.',
+            '${students.length} öğrenci. Ortalama vizenin %40’ı ile finalin '
+            '%60’ı. Geçmek için finalden en az 55, ortalamadan en az 45 '
+            'gerekir. Geçemeyen büte girer, büt notu finalin yerine geçer.',
             style: theme.textTheme.muted,
           ),
           const SizedBox(height: 12),
           for (final student in shown) ...[
-            _StudentCard(student: student),
+            _StudentCard(student: student, course: widget.course),
             const SizedBox(height: 12),
           ],
           if (unidentified.isNotEmpty)
             ShadAlert(
               icon: const Icon(LucideIcons.info, size: 16),
-              title: Text(
-                '${unidentified.length} kâğıdın öğrenci numarası okunamadı',
-              ),
+              title: Text('${unidentified.length} kâğıtta numara okunamadı'),
               description: const Text(
-                'Kâğıdı açıp numarayı düzeltince öğrenci burada görünür.',
+                'Kâğıdı açıp numarayı düzeltirseniz öğrenci burada görünür.',
               ),
             ),
         ],
@@ -77,133 +141,116 @@ class _StudentsTabState extends State<StudentsTab> {
 }
 
 class _StudentCard extends StatelessWidget {
-  const _StudentCard({required this.student});
+  const _StudentCard({required this.student, required this.course});
 
   final StudentSummary student;
+  final CourseEntry course;
 
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
-    final outcomes = {
-      for (final exam in student.exams)
-        for (final o in exam.outcomes) o.id,
-    }.toList()..sort(compareOutcomeIds);
-    final counted = student.counted.toSet();
-    final totals = {for (final t in student.totals) t.id: t};
+    final bold = theme.textTheme.small.copyWith(fontWeight: FontWeight.w600);
+    final muted = theme.textTheme.muted;
+    bool held(String kind) =>
+        course.exams.any((e) => (e.info.examKind ?? '') == kind);
 
-    Widget cell(String text, {TextStyle? style, Alignment? align}) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-      child: Align(
-        alignment: align ?? Alignment.centerRight,
-        child: Text(text, style: style ?? theme.textTheme.small),
-      ),
+    String format(double value) {
+      final rounded = (value * 10).round() / 10;
+      return rounded == rounded.roundToDouble()
+          ? rounded.toStringAsFixed(0)
+          : rounded.toStringAsFixed(1).replaceAll('.', ',');
+    }
+
+    TableRow row(String label, Widget value, {StudentExam? open}) => TableRow(
+      children: [
+        GestureDetector(
+          onTap: open == null
+              ? null
+              : () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        SheetReviewPage(exam: open.exam, record: open.sheet),
+                  ),
+                ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Text(
+              label,
+              style: open == null
+                  ? bold
+                  : bold.copyWith(
+                      decoration: TextDecoration.underline,
+                      decorationColor: theme.colorScheme.border,
+                    ),
+            ),
+          ),
+        ),
+        Align(alignment: Alignment.centerRight, child: value),
+      ],
     );
 
-    // "—" when the exam has no question for the PÇ, "eksik" while a score
-    // of it is not final.
-    Widget value(double? percent, {required bool complete, bool bold = false}) {
-      if (percent == null) return cell('—', style: theme.textTheme.muted);
-      if (!complete) return cell('eksik', style: theme.textTheme.muted);
-      return cell(
-        '%${percent.toStringAsFixed(0)}',
-        style: bold
-            ? theme.textTheme.small.copyWith(fontWeight: FontWeight.w600)
-            : null,
+    // A grade, "--" when the exam was held but the student has no sheet in
+    // it, nothing when the exam was not held yet.
+    TableRow? gradeRow(String label, String kind, StudentExam? exam) {
+      if (exam == null && !held(kind)) return null;
+      final grade = exam?.grade;
+      return row(
+        label,
+        Text(
+          grade == null ? '--' : format(grade),
+          style: grade == null ? muted : theme.textTheme.small,
+        ),
+        open: exam,
       );
     }
 
-    Widget outcomeOf(StudentExam exam, String id) {
-      final o = exam.outcomes.where((o) => o.id == id).firstOrNull;
-      // Points until the exam's maximum scores are entered.
-      if (o != null && o.complete && !o.maximumKnown) {
-        return cell('${o.earned} p', style: theme.textTheme.muted);
-      }
-      return value(o?.percent, complete: o?.complete ?? true);
-    }
+    final midterm = student.slots['Vize'];
+    final finalExam = student.exam('Final');
+    final resit = student.exam('Bütünleme');
+    final average = student.average;
+    final rows = <TableRow?>[
+      gradeRow(
+        midterm?.kind == 'Mazeret' ? 'Mazeret' : 'Vize',
+        'Vize',
+        midterm,
+      ),
+      gradeRow('Final', 'Final', finalExam),
+      if (average != null) row('Ortalama', Text(format(average), style: bold)),
+      if (student.needsResit) ...[
+        if (resit != null)
+          gradeRow('Bütünleme', 'Bütünleme', resit)
+        else
+          row(
+            'Bütünleme',
+            Text(held('Bütünleme') ? '-- GR' : 'büte kaldı', style: muted),
+          ),
+        if (student.resitAverage case final after?)
+          row('Büt sonrası', Text(format(after), style: bold)),
+      ],
+    ];
+    final status = average == null
+        ? null
+        : !student.needsResit
+        ? 'Geçti'
+        : resit == null
+        ? (held('Bütünleme') ? 'GR' : 'Büte kaldı')
+        : (student.passesWith(resit) ?? false ? 'Geçti' : 'Kaldı');
 
     return ShadCard(
       title: Text(student.name ?? student.number),
       description: student.name == null ? null : Text(student.number),
-      trailing: student.allConfirmed
+      trailing: !student.allConfirmed
+          ? const ShadBadge.outline(child: Text('Bakılmadı'))
+          : status == null
           ? null
-          : const ShadBadge.outline(child: Text('Kontrol bekliyor')),
+          : status == 'Geçti'
+          ? ShadBadge.secondary(child: Text(status))
+          : ShadBadge.destructive(child: Text(status)),
       child: Padding(
         padding: const EdgeInsets.only(top: 12),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Table(
-            defaultColumnWidth: const IntrinsicColumnWidth(),
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            children: [
-              TableRow(
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: theme.colorScheme.border),
-                  ),
-                ),
-                children: [
-                  cell('', align: Alignment.centerLeft),
-                  for (final id in outcomes)
-                    cell(
-                      id,
-                      style: theme.textTheme.small.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                ],
-              ),
-              for (final exam in student.exams)
-                TableRow(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => SheetReviewPage(
-                            exam: exam.exam,
-                            record: exam.sheet,
-                          ),
-                        ),
-                      ),
-                      child: cell(
-                        counted.contains(exam)
-                            ? exam.kind
-                            : '${exam.kind} (sayılmaz)',
-                        align: Alignment.centerLeft,
-                        style: theme.textTheme.small.copyWith(
-                          color: counted.contains(exam)
-                              ? null
-                              : theme.colorScheme.mutedForeground,
-                          decoration: TextDecoration.underline,
-                          decorationColor: theme.colorScheme.border,
-                        ),
-                      ),
-                    ),
-                    for (final id in outcomes) outcomeOf(exam, id),
-                  ],
-                ),
-              TableRow(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.muted,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                children: [
-                  cell(
-                    'Ders',
-                    align: Alignment.centerLeft,
-                    style: theme.textTheme.small.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  for (final id in outcomes)
-                    value(
-                      totals[id]?.percent,
-                      complete: totals[id]?.complete ?? true,
-                      bold: true,
-                    ),
-                ],
-              ),
-            ],
-          ),
+        child: Table(
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          children: rows.nonNulls.toList(),
         ),
       ),
     );

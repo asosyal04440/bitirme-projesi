@@ -44,7 +44,7 @@ class CameraFeed {
       });
     } on CameraException catch (e) {
       error = e.code == 'CameraAccessDenied'
-          ? 'Kamera izni verilmedi. Ayarlar’dan izin verip tekrar deneyin.'
+          ? 'Kamera izni yok. Ayarlardan izin verip tekrar açın.'
           : 'Kamera açılamadı: ${e.description ?? e.code}';
     } catch (e) {
       error = 'Kamera açılamadı: $e';

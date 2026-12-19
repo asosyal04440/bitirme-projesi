@@ -57,11 +57,10 @@ class _ExamSetupPageState extends State<ExamSetupPage> {
       _rosterFile = file.name;
       _rosterNote = [
         if (roster.unread.isNotEmpty)
-          '${roster.unread.length} satırın numarası okunamadı (Excel numarayı '
-              'bilimsel gösterime çevirmiş olabilir)',
+          '${roster.unread.length} satırda numara okunamadı (Excel numarayı '
+              '1,2E+10 gibi yazmış olabilir)',
         if (roster.duplicates.isNotEmpty)
-          '${roster.duplicates.length} numara birden fazla kez yazıyor; '
-              'ilki alındı',
+          '${roster.duplicates.length} numara iki kez geçiyor, ilki alındı',
       ].map((n) => ' · $n').join();
     });
   }
@@ -132,7 +131,7 @@ class _ExamSetupPageState extends State<ExamSetupPage> {
               icon: const Icon(LucideIcons.circleAlert, size: 16),
               title: Text(_mismatch),
               description: const Text(
-                'Doğru dersin sayfasından ekleyin veya doğru Word dosyasını seçin.',
+                'Sınavı kendi dersinin sayfasından ekleyin ya da başka bir Word dosyası seçin.',
               ),
             ),
             const SizedBox(height: 8),
@@ -154,10 +153,10 @@ class _ExamSetupPageState extends State<ExamSetupPage> {
                   setState(() => _maximums[question.id] = value),
             ),
           const SizedBox(height: 16),
-          Text('Öğrenci listesi', style: theme.textTheme.h4),
+          Text('Sınıf listesi', style: theme.textTheme.h4),
           const SizedBox(height: 4),
           Text(
-            'İsteğe bağlı. Her satırda “numara;ad soyad”. Öğrenci adı kâğıttan okunmaz, numaraya göre listeden bulunur.',
+            'Zorunlu değil. Her satıra numara;ad soyad yazın. İsimler kâğıttan değil bu listeden gelir.',
             style: theme.textTheme.muted,
           ),
           const SizedBox(height: 8),

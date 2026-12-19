@@ -101,7 +101,7 @@ class _AutoScanPageState extends State<AutoScanPage>
     final camera = _feed.controller;
     final update = _update;
     final status = update == null || !update.found
-        ? 'İlk kâğıdı gösterin: başlık ve Soru–PÇ tablosu kadrajda olsun'
+        ? 'İlk kâğıdı gösterin, başlık ve Soru-PÇ tablosu görünsün'
         : 'Sınav tanınıyor…';
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -182,8 +182,7 @@ class _AutoScanPageState extends State<AutoScanPage>
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Ders, soru–PÇ eşleşmeleri ve puanlar kâğıttan '
-                        'okunur; Word dosyası gerekmez.',
+                        'Sınavı kâğıttan tanır, Word dosyası gerekmez.',
                         style: TextStyle(color: Colors.white70, fontSize: 13),
                       ),
                     ],

@@ -32,11 +32,26 @@ class CoursesPage extends StatelessWidget {
           builder: (context, _) => ListView(
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
             children: [
-              Text('Dersler', style: theme.textTheme.h2),
+              GestureDetector(
+                // Hidden switch for the test tools.
+                onLongPress: () async {
+                  await appState.toggleDeveloper();
+                  if (!context.mounted) return;
+                  ShadToaster.of(context).show(
+                    ShadToast(
+                      title: Text(
+                        appState.developer
+                            ? 'Geliştirici araçları açık'
+                            : 'Geliştirici araçları kapalı',
+                      ),
+                    ),
+                  );
+                },
+                child: Text('Dersler', style: theme.textTheme.h2),
+              ),
               const SizedBox(height: 4),
               Text(
-                'Kâğıdı kameraya gösterin: ders, sınav ve soru–PÇ eşleşmeleri '
-                'kâğıttan okunur, puanlar kaydedilir.',
+                'Sınav kâğıdını kameraya gösterin, gerisini uygulama halleder.',
                 style: theme.textTheme.muted,
               ),
               const SizedBox(height: 20),
@@ -61,7 +76,7 @@ class CoursesPage extends StatelessWidget {
                 ShadCard(
                   title: const Text('Henüz ders yok'),
                   description: const Text(
-                    '“Kâğıt okut” ile ilk kâğıdı gösterin; ders ve sınav kendiliğinden eklenir.',
+                    'İlk kâğıdı okuttuğunuzda ders ve sınav otomatik eklenir.',
                   ),
                 )
               else
@@ -69,15 +84,31 @@ class CoursesPage extends StatelessWidget {
                   _CourseTile(course: course),
                   const SizedBox(height: 12),
                 ],
-              if (appState.correctionCount > 0)
+              if (appState.developer && appState.correctionCount > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Cihazda ${appState.correctionCount} düzeltilmiş hücre saklanıyor; '
-                    'tanıma modelini iyileştirmek için kullanılabilir.',
+                    '${appState.correctionCount} düzeltme kayıtlı',
                     style: theme.textTheme.muted,
                     textAlign: TextAlign.center,
                   ),
+                ),
+              if (appState.developer)
+                ShadButton.ghost(
+                  leading: const Icon(LucideIcons.databaseBackup, size: 16),
+                  onPressed: () async {
+                    final folder = await appState.exportDatabase();
+                    if (!context.mounted) return;
+                    ShadToaster.of(context).show(
+                      ShadToast(
+                        title: Text(
+                          folder == null ? 'Aktarılamadı' : 'Veri aktarıldı',
+                        ),
+                        description: folder == null ? null : Text(folder),
+                      ),
+                    );
+                  },
+                  child: const Text('Veriyi dışa aktar'),
                 ),
             ],
           ),
@@ -112,7 +143,7 @@ class _CourseTile extends StatelessWidget {
               ShadBadge.secondary(child: Text('${course.sheetCount} kâğıt')),
               if (course.pendingCount > 0)
                 ShadBadge.outline(
-                  child: Text('${course.pendingCount} kâğıt kontrol bekliyor'),
+                  child: Text('${course.pendingCount} kâğıda bakılmadı'),
                 ),
             ],
           ),
@@ -166,7 +197,7 @@ class _AddCourseDialogState extends State<_AddCourseDialog> {
     final theme = ShadTheme.of(context);
     return ShadDialog(
       title: const Text('Ders ekle'),
-      description: const Text('Sınav kâğıtları bu dersin altında saklanır.'),
+      description: const Text('Word dosyasıyla sınav eklemek için.'),
       actions: [
         ShadButton.outline(
           onPressed: () => Navigator.of(context).pop(),

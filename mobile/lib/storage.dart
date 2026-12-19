@@ -247,6 +247,19 @@ class Storage {
         whereArgs: [id],
       );
 
+  /// Replaces an exam's class list.
+  Future<void> updateRoster(String id, List<RosterStudent> roster) =>
+      _db.update(
+        'exams',
+        {
+          'roster': jsonEncode([
+            for (final s in roster) {'number': s.number, 'name': s.name},
+          ]),
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
   Future<void> deleteExam(String id) =>
       _db.delete('exams', where: 'id = ?', whereArgs: [id]);
 

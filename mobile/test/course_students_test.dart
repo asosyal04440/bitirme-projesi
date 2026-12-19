@@ -68,6 +68,32 @@ SheetRecord sheet(
   ),
 );
 
+/// A sheet with [total] written as its grade.
+SheetRecord graded(String id, String number, String total) {
+  CellResult cell(String field, String value) => CellResult(
+    field: field,
+    text: value,
+    value: value,
+    confidence: 1,
+    accepted: true,
+    region: Float32List(0),
+    cropPng: Uint8List(0),
+  );
+  return SheetRecord(
+    id: id,
+    createdAt: DateTime(2026),
+    confirmed: true,
+    result: SheetResult(
+      sheetId: id,
+      pageFound: true,
+      cells: [cell('Numara', number), cell('Not', total)],
+      issues: const [],
+      outcomes: const [],
+      requiresReview: false,
+    ),
+  );
+}
+
 void main() {
   late CourseEntry course;
   late ExamEntry vize, finalExam, but;
@@ -85,6 +111,30 @@ void main() {
     finalExam = exam('f', 'Final');
     but = exam('b', 'Bütünleme');
     course.exams.addAll([finalExam, but, vize]);
+  });
+
+  test('a final under 55 or an average under 45 sends to the bütünleme', () {
+    // Average 66 but the final 50: bütünleme, passed there with 70.
+    vize.sheets.add(graded('1', '111', '90'));
+    finalExam.sheets.add(graded('2', '111', '50'));
+    but.sheets.add(graded('3', '111', '70'));
+    // Final 55 and average 45: passes.
+    vize.sheets.add(graded('4', '222', '30'));
+    finalExam.sheets.add(graded('5', '222', '55'));
+    // Final 60 but average 40: bütünleme, not passed there either.
+    vize.sheets.add(graded('6', '333', '10'));
+    finalExam.sheets.add(graded('7', '333', '60'));
+    but.sheets.add(graded('8', '333', '54'));
+
+    final (:students, unidentified: _) = courseStudents(course);
+    StudentSummary of(String number) =>
+        students.firstWhere((s) => s.number == number);
+    expect(of('111').average, closeTo(66, 1e-9));
+    expect(of('111').needsResit, isTrue);
+    expect(of('111').passesWith(of('111').exam('Bütünleme')), isTrue);
+    expect(of('222').needsResit, isFalse);
+    expect(of('333').needsResit, isTrue);
+    expect(of('333').passesWith(of('333').exam('Bütünleme')), isFalse);
   });
 
   test('sheets are grouped by student number across exams', () {

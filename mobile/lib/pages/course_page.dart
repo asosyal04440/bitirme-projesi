@@ -47,13 +47,44 @@ class CoursePage extends StatelessWidget {
     }
   }
 
+  Future<void> _rename(BuildContext context) async {
+    final controller = TextEditingController(text: course.name ?? '');
+    final name = await showShadDialog<String>(
+      context: context,
+      builder: (context) => ShadDialog(
+        title: const Text('Ders adı'),
+        actions: [
+          ShadButton.outline(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Vazgeç'),
+          ),
+          ShadButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Kaydet'),
+          ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: ShadInput(
+            controller: controller,
+            autofocus: true,
+            placeholder: const Text('Örnek: Mobil Uygulama Geliştirme'),
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+    if (name == null) return;
+    await appState.renameCourse(course, name);
+  }
+
   Future<void> _delete(BuildContext context) async {
     final yes = await showShadDialog<bool>(
       context: context,
       builder: (context) => ShadDialog.alert(
         title: Text('${course.code} silinsin mi?'),
         description: Text(
-          'Dersin ${course.exams.length} sınavı ve ${course.sheetCount} kâğıdı da silinir.',
+          '${course.exams.length} sınav ve ${course.sheetCount} kâğıt da silinecek. Bu geri alınamaz.',
         ),
         actions: [
           ShadButton.outline(
@@ -83,6 +114,10 @@ class CoursePage extends StatelessWidget {
         title: Text(course.code, style: theme.textTheme.large),
         actions: [
           ShadIconButton.ghost(
+            icon: const Icon(LucideIcons.pencil, size: 18),
+            onPressed: () => _rename(context),
+          ),
+          ShadIconButton.ghost(
             icon: const Icon(LucideIcons.trash2, size: 18),
             onPressed: () => _delete(context),
           ),
@@ -94,7 +129,10 @@ class CoursePage extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             if (course.name != null) ...[
-              Text(course.name!, style: theme.textTheme.h4),
+              GestureDetector(
+                onTap: () => _rename(context),
+                child: Text(course.name!, style: theme.textTheme.h4),
+              ),
               const SizedBox(height: 16),
             ],
             ShadTabs<String>(
@@ -144,8 +182,7 @@ class _ExamsTab extends StatelessWidget {
           ShadCard(
             title: const Text('Henüz sınav yok'),
             description: const Text(
-              'Vize, final veya bütünleme kâğıdının Word dosyasını seçin; '
-              'soru–PÇ eşleşmeleri ve tam puanlar otomatik okunur.',
+              'Sınavın Word dosyasını seçin ya da ana sayfadan kâğıt okutun.',
             ),
           )
         else
@@ -185,11 +222,9 @@ class _ExamTile extends StatelessWidget {
                 child: Text('${exam.info.questions.length} soru'),
               ),
               if (pending > 0)
-                ShadBadge.outline(
-                  child: Text('$pending kâğıt kontrol bekliyor'),
-                ),
+                ShadBadge.outline(child: Text('$pending kâğıda bakılmadı')),
               if (exam.rosterSize == 0)
-                Text('Öğrenci listesi yok', style: theme.textTheme.muted),
+                Text('Sınıf listesi yok', style: theme.textTheme.muted),
             ],
           ),
         ),

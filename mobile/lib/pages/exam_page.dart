@@ -77,7 +77,7 @@ class _ExamPageState extends State<ExamPage> {
   Future<void> _export() async {
     final exam = widget.exam;
     if (exam.sheets.isEmpty) {
-      _toast('Aktarılacak kâğıt yok', 'Önce kâğıt tarayın.');
+      _toast('Henüz kâğıt yok', 'Excel için önce kâğıt okutun.');
       return;
     }
     setState(() => _exporting = true);
@@ -103,7 +103,7 @@ class _ExamPageState extends State<ExamPage> {
       builder: (context) => ShadDialog.alert(
         title: Text('${exam.label} silinsin mi?'),
         description: Text(
-          'Sınavın ${exam.sheets.length} kâğıdı ve fotoğraf parçaları da silinir.',
+          '${exam.sheets.length} kâğıt da silinecek. Bu geri alınamaz.',
         ),
         actions: [
           ShadButton.outline(
@@ -139,7 +139,7 @@ class _ExamPageState extends State<ExamPage> {
     if (count == 0) {
       _toast(
         'Test kaydı yok',
-        'Tarama ekranındaki kayıt düğmesiyle bir test kaydı başlatın.',
+        'Kayıt, tarama ekranındaki düğmeyle başlatılır.',
       );
     }
   }
@@ -170,10 +170,11 @@ class _ExamPageState extends State<ExamPage> {
               icon: const Icon(LucideIcons.pencil, size: 18),
               onPressed: _details,
             ),
-          ShadIconButton.ghost(
-            icon: const Icon(LucideIcons.circleDot, size: 18),
-            onPressed: _shareRecordings,
-          ),
+          if (appState.developer)
+            ShadIconButton.ghost(
+              icon: const Icon(LucideIcons.circleDot, size: 18),
+              onPressed: _shareRecordings,
+            ),
           ShadIconButton.ghost(
             icon: const Icon(LucideIcons.trash2, size: 18),
             onPressed: _delete,
@@ -202,20 +203,19 @@ class _ExamPageState extends State<ExamPage> {
                 icon: const Icon(LucideIcons.info),
                 title: Text(
                   exam.outcomesMissing
-                      ? 'Soru–PÇ eşleşmesi eksik'
+                      ? 'Bazı soruların PÇ’si eksik'
                       : exam.maximumsMissing
                       ? 'Tam puanlar girilmedi'
                       : 'Sınav türü okunamadı',
                 ),
                 description: Text(
                   exam.outcomesMissing
-                      ? '${exam.missingOutcomeQuestions} sorularının PÇ’si kâğıttan '
-                            'okunamadı. Puanların PÇ’lere işlemesi için Sınav '
-                            'bilgileri’nden girin.'
+                      ? '${exam.missingOutcomeQuestions} için PÇ okunamadı. '
+                            'Aşağıdaki düğmeden ekleyebilirsiniz.'
                       : exam.maximumsMissing
-                      ? 'Puanlar okunuyor ve PÇ’lere göre toplanıyor; yüzde '
-                            'için her sorunun tam puanını girin.'
-                      : 'Vize/final ağırlığı için sınav türünü seçin.',
+                      ? 'PÇ’ler şimdilik puan olarak görünüyor. Tam puanları '
+                            'girerseniz yüzdeye çevrilir.'
+                      : 'Sınavın vize mi final mi olduğunu seçin.',
                 ),
               ),
               const SizedBox(height: 8),
@@ -311,13 +311,13 @@ class _SheetsTab extends StatelessWidget {
           ShadCard(
             title: const Text('Henüz kâğıt yok'),
             description: const Text(
-              'Kâğıdın üst kısmı (başlık ve Soru–PÇ tablosu) kadrajda olacak şekilde fotoğraf çekin.',
+              'Kâğıt tara düğmesine basıp kâğıtları kameraya gösterin.',
             ),
           )
         else ...[
           Text(
             '${exam.sheets.length} kâğıt'
-            '${waiting > 0 ? ' · $waiting tanesi kontrol bekliyor' : ' · hepsi onaylı'}',
+            '${waiting > 0 ? ', $waiting tanesine bakılmadı' : ', hepsi onaylandı'}',
             style: theme.textTheme.muted,
           ),
           const SizedBox(height: 8),
@@ -359,7 +359,7 @@ class _SheetTile extends StatelessWidget {
             : null,
         trailing: record.confirmed
             ? const ShadBadge(child: Text('Onaylandı'))
-            : const ShadBadge.outline(child: Text('Kontrol bekliyor')),
+            : const ShadBadge.outline(child: Text('Bakılmadı')),
         child: Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(scores.join('   '), style: theme.textTheme.small),
@@ -401,9 +401,7 @@ class _ResultsTab extends StatelessWidget {
         padding: const EdgeInsets.only(top: 16),
         child: ShadCard(
           title: const Text('Sonuç yok'),
-          description: const Text(
-            'Kâğıt taradıkça PÇ başarı oranları burada görünür.',
-          ),
+          description: const Text('Kâğıt okuttukça PÇ sonuçları burada çıkar.'),
         ),
       );
     }
@@ -413,7 +411,7 @@ class _ResultsTab extends StatelessWidget {
       children: [
         const SizedBox(height: 12),
         Text(
-          '${exam.sheets.length} kâğıt, $confirmed onaylı. Puanı kesinleşmemiş PÇ\'ler o kâğıt için sayılmaz.',
+          '${exam.sheets.length} kâğıt, $confirmed tanesi onaylı. Onaylanmamış puanlar hesaba katılmıyor.',
           style: theme.textTheme.muted,
         ),
         const SizedBox(height: 12),
@@ -447,8 +445,7 @@ class _ResultsTab extends StatelessWidget {
             padding: const EdgeInsets.only(left: 56, top: 2, bottom: 12),
             child: Text(
               possible[id]! == 0 && (counted[id] ?? 0) > 0
-                  ? '${counted[id]} kâğıdın ortalama puanı; tam puanlar '
-                        'girilince yüzde olur'
+                  ? '${counted[id]} kâğıdın ortalaması. Tam puan girilince yüzde olur.'
                   : '${counted[id] ?? 0} kâğıttan',
               style: theme.textTheme.muted,
             ),
