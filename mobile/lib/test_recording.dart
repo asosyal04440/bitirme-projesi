@@ -63,9 +63,20 @@ Future<int> shareTestRecordings(ExamEntry exam) async {
         content: utf8.encode(jsonEncode(exam.stored.definition)),
       ),
   ];
+  // A copy goes to the app's folder on the shared storage too, where a
+  // computer reaches it over USB (Android/data/<package>/files/kayitlar)
+  // when the share sheet offers nowhere to save a file.
+  final external = await getExternalStorageDirectory();
+  final copies = external == null
+      ? null
+      : await Directory('${external.path}/kayitlar').create(recursive: true);
   final zips = <XFile>[];
   for (final dir in root.listSync().whereType<Directory>()) {
-    zips.add(XFile(await packRecording(dir: dir.path, extra: extra)));
+    final zip = await packRecording(dir: dir.path, extra: extra);
+    if (copies != null) {
+      await File(zip).copy('${copies.path}/${zip.split('/').last}');
+    }
+    zips.add(XFile(zip));
   }
   if (zips.isEmpty) return 0;
   await SharePlus.instance.share(

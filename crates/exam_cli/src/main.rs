@@ -41,6 +41,8 @@ struct Options {
     model: Option<PathBuf>,
     /// A light-normalized model that reads first (`CellRecognizer::with_light_model`).
     light_model: Option<PathBuf>,
+    /// The handwriting locator (`crate::locator`): scores read where written.
+    locator: Option<PathBuf>,
     exam: Option<PathBuf>,
     /// Maximum scores for the questions; with `--exam`, only the missing ones.
     max_scores: BTreeMap<QuestionId, ScoreValue>,
@@ -54,6 +56,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         template: None,
         model: None,
         light_model: None,
+        locator: None,
         exam: None,
         max_scores: BTreeMap::new(),
         roster_from_labels: false,
@@ -67,6 +70,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--template" => options.template = Some(PathBuf::from(value()?)),
             "--model" => options.model = Some(PathBuf::from(value()?)),
             "--light-model" => options.light_model = Some(PathBuf::from(value()?)),
+            "--locator" => options.locator = Some(PathBuf::from(value()?)),
             "--exam" => options.exam = Some(PathBuf::from(value()?)),
             "--out" => options.out = Some(PathBuf::from(value()?)),
             "--max-scores" => {
@@ -324,6 +328,16 @@ fn evaluate(options: Options) -> Result<(), String> {
         ),
     }
     .map_err(|e| e.to_string())?;
+    let analyzer = match &options.locator {
+        Some(path) => {
+            let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            analyzer.with_locator(
+                exam_infrastructure::locator::HandwritingLocator::from_bytes(&bytes)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        None => analyzer,
+    };
 
     let mut sessions = Vec::new();
     let mut diagnostics = Vec::new();

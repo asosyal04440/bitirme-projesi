@@ -16,8 +16,6 @@ exam-infrastructure = { path = "../../crates/exam_infrastructure" }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 rust_xlsxwriter = "0.105.0"
 zip = { version = "9.9", default-features = false }
-
-[dev-dependencies]
 serde_json = "1"
 
 # libc 0.2.190 no longer exposes the `_dyld_*` functions on iOS, which breaks `backtrace` 0.3.76

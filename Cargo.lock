@@ -491,6 +491,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "tract-linalg",
  "tract-onnx",
 ]
 
@@ -1665,6 +1666,7 @@ dependencies = [
  "minijinja",
  "num-traits",
  "pastey",
+ "rayon",
  "tract-data",
  "walkdir",
 ]

@@ -13,8 +13,9 @@ use image::RgbImage;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Long side frames are kept at.
-const KEPT_SIZE: u32 = 1280;
+/// Long side frames are kept at: the camera's whole frame (1920), so that a
+/// replay reads what the phone read.
+const KEPT_SIZE: u32 = 1920;
 
 pub(crate) struct Recording {
     dir: PathBuf,
@@ -60,18 +61,33 @@ impl Recording {
             ScanState::AlreadySaved => "already_saved",
             ScanState::OtherExam => "other_exam",
         };
-        let sheet = update
-            .sheet
-            .as_ref()
-            .map_or("null".to_owned(), |s| format!("\"{}\"", s.sheet_id));
+        let mut entry = serde_json::json!({
+            "frame": name,
+            "state": state,
+            "sheet": update.sheet.as_ref().map(|s| s.sheet_id.clone()),
+        });
+        // What the phone read on the sheet it saved, before the instructor
+        // corrects it: the labels hold only the corrected values.
+        if let Some(sheet) = &update.sheet {
+            entry["read"] = sheet
+                .cells
+                .iter()
+                .map(|c| {
+                    let cell = serde_json::json!({
+                        "value": c.value,
+                        "confidence": c.confidence,
+                        "accepted": c.accepted,
+                    });
+                    (c.field.clone(), cell)
+                })
+                .collect::<serde_json::Map<_, _>>()
+                .into();
+        }
         let mut log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(self.dir.join("frames.jsonl"))?;
-        writeln!(
-            log,
-            "{{\"frame\": \"{name}\", \"state\": \"{state}\", \"sheet\": {sheet}}}"
-        )?;
+        writeln!(log, "{entry}")?;
         self.next += 1;
         Ok(())
     }

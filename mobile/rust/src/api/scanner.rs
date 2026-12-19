@@ -4,7 +4,7 @@
 use crate::api::camera::CameraFrame;
 use crate::api::definition::ExamDefinition;
 use anyhow::anyhow;
-use exam_import::{ExamMetadata, ImportedExam};
+use exam_import::{ExamMetadata, ImportWarning, ImportedExam};
 use exam_infrastructure::detect::detect_exam;
 use exam_infrastructure::printed::PrintedTextReader;
 use exam_infrastructure::sheet::SheetTemplate;
@@ -109,7 +109,23 @@ impl SheetScanner {
                     .collect()
             })
             .unwrap_or_default();
-        if let Ok(exam) = detect_exam(&self.template, &self.text, &rgb, &located) {
+        // The table's lines are found where the sheet was registered: a frame
+        // tracked from the last one is registered coarsely (on a phone photo
+        // of a midterm sheet, 36 template pixels off: one column found of 5).
+        // The sheet is located afresh too, and the reading whose columns have
+        // more labels read is kept.
+        let mut exam = detect_exam(&self.template, &self.text, &rgb, &located).ok();
+        if located.tracked {
+            let fresh = self.template.locate(&rgb, None);
+            if fresh.found() {
+                if let Ok(other) = detect_exam(&self.template, &self.text, &rgb, &fresh) {
+                    if exam.as_ref().is_none_or(|e| labelled(&other) > labelled(e)) {
+                        exam = Some(other);
+                    }
+                }
+            }
+        }
+        if let Some(exam) = exam {
             state.readings.push(exam);
             if state.readings.len() > WINDOW {
                 state.readings.remove(0);
@@ -141,6 +157,22 @@ impl SheetScanner {
     }
 }
 
+/// Questions of a reading whose labels read, less those its labels name
+/// without a column of their own.
+fn labelled(exam: &ImportedExam) -> i64 {
+    let read = exam
+        .questions
+        .iter()
+        .filter(|q| !q.outcomes.is_empty())
+        .count() as i64;
+    let unplaced = exam
+        .warnings
+        .iter()
+        .filter(|w| matches!(w, ImportWarning::QuestionNotInTable(_)))
+        .count() as i64;
+    read - unplaced
+}
+
 /// The most frequent value and how often it was seen.
 fn vote<T: PartialEq + Clone>(values: impl Iterator<Item = T>) -> Option<(T, usize)> {
     let mut counts: Vec<(T, usize)> = Vec::new();
@@ -161,7 +193,32 @@ fn vote<T: PartialEq + Clone>(values: impl Iterator<Item = T>) -> Option<(T, usi
 /// instructor to fill in).
 fn decide(readings: &[ImportedExam]) -> Option<ImportedExam> {
     let final_call = readings.len() >= WINDOW;
-    let (count, seen) = vote(readings.iter().map(|e| e.questions.len()))?;
+    // The number of questions: a frame counts once, and once more for each
+    // column whose label read. A frame that took a written "1" for a column
+    // line, or merged columns, reads fewer labels than columns; on a phone's
+    // frames of a filled midterm sheet two such frames once outvoted the
+    // right five columns.
+    let weight = |e: &ImportedExam| {
+        1 + e
+            .questions
+            .iter()
+            .filter(|q| !q.outcomes.is_empty())
+            .count()
+    };
+    let mut counts: Vec<(usize, usize, usize)> = Vec::new();
+    for exam in readings {
+        let count = exam.questions.len();
+        match counts.iter_mut().find(|(c, _, _)| *c == count) {
+            Some((_, frames, votes)) => {
+                *frames += 1;
+                *votes += weight(exam);
+            }
+            None => counts.push((count, 1, weight(exam))),
+        }
+    }
+    let (count, seen, _) = counts
+        .into_iter()
+        .max_by_key(|&(count, _, votes)| (votes, count))?;
     if seen < 2 && !final_call {
         return None;
     }
@@ -314,6 +371,9 @@ mod tests {
             .iter()
             .map(|o| (o.id.clone(), o.earned.clone(), o.maximum_known))
             .collect();
+        // S2's "14,5" reads "19.5" where it was written (its comma touches
+        // the row's line) and "14.5" in its cell; the scores add up to the
+        // total with "14.5", which makes it sure.
         for expected in [("PÇ1", "14.5"), ("PÇ2", "22"), ("PÇ3", "20")] {
             assert!(
                 points.contains(&(expected.0.to_owned(), expected.1.to_owned(), false)),

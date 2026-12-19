@@ -12,7 +12,7 @@
 use crate::api::camera::{CameraFrame, FrameFormat, OtherExam, ScanState, ScanUpdate};
 use crate::api::reader::{ExamReader, HeaderSeen, SheetResult, NUMBER_FIELD};
 use anyhow::{anyhow, bail};
-use exam_infrastructure::sheet::{fuse_readings, SheetReading};
+use exam_infrastructure::sheet::{fuse_readings, holds_more, Located, SheetField, SheetReading};
 use exam_infrastructure::vision::warp_quad;
 use exam_infrastructure::vision::Point;
 use image::RgbImage;
@@ -55,13 +55,18 @@ const NUMBER_CONFIDENCE: f32 = exam_infrastructure::recognition::NUMBER_ACCEPTED
 /// sheet is taken for another exam's: one misread frame must not turn a
 /// sheet away.
 const OTHER_EXAM_FRAMES: usize = 2;
+/// The confidence of a score read differently with the handwriting locator
+/// and by the frames without it: low enough to be looked at.
+const DISAGREEING_FRAMES: f32 = 0.5;
+/// Sharp frames the handwriting locator reads when a sheet is saved.
+const INK_FRAMES: usize = 3;
 /// Frames the course code and the exam kind are read in at most; a sheet
 /// where they do not read (a hand over them, glare) is read as this exam's.
 const HEADER_TRIES: usize = 4;
 /// The largest camera frame taken, in pixels (a 50 megapixel sensor).
 const MAX_FRAME_PIXELS: usize = 50_000_000;
 /// Review reasons that mean the values cannot be right yet.
-const BLOCKING: [&str; 6] = [
+const BLOCKING: [&str; 7] = [
     "total_mismatch",
     "score_exceeds_maximum",
     "ambiguous_corrected_score",
@@ -69,6 +74,8 @@ const BLOCKING: [&str; 6] = [
     "roster_near_match",
     "student_number_length",
     "header_unverified",
+    // The table has another number of question columns than the exam.
+    "column_count",
 ];
 
 #[derive(Default)]
@@ -89,6 +96,9 @@ pub(crate) struct LiveState {
     course: Votes,
     /// What its title says about the exam kind.
     kind: Votes,
+    /// The latest sharp frames of the sheet in view and where the sheet is
+    /// in them: the handwriting locator reads them when the sheet is saved.
+    sharp_frames: Vec<(RgbImage, Located)>,
 }
 
 /// What one header field of the sheet in view has read so far.
@@ -178,6 +188,43 @@ fn update(
     }
 }
 
+/// The reading of the sharpest frame with the handwriting locator (`found`),
+/// checked against what the frames agreed on without it (`fused`): a score
+/// or total they read alike keeps the locator's reading; one they read
+/// differently needs a look. The other fields are the frames' (in `found`'s
+/// frame, which the crops are cut from).
+fn with_ink(fused: &SheetReading, mut found: SheetReading) -> SheetReading {
+    for field in &mut found.fields {
+        let Some(framed) = fused.fields.iter().find(|f| f.field == field.field) else {
+            continue;
+        };
+        // Every reading of the field, on any frame, is kept as an alternative.
+        let mut alternatives = std::mem::take(&mut field.alternatives);
+        alternatives.extend(framed.reading.iter().map(|r| r.text.clone()));
+        alternatives.extend(framed.alternatives.iter().cloned());
+        let agreed = framed.reading.clone();
+        let (Some(reading), Some(agreed)) = (field.reading.as_mut(), agreed) else {
+            continue;
+        };
+        match field.field {
+            SheetField::Score(_) | SheetField::DeclaredTotal => {
+                if reading.text != agreed.text {
+                    if holds_more(&agreed.text, &reading.text) {
+                        *reading = agreed;
+                    }
+                    reading.confidence = reading.confidence.min(DISAGREEING_FRAMES);
+                }
+            }
+            _ => *reading = agreed,
+        }
+        alternatives.sort();
+        alternatives.dedup();
+        alternatives.retain(|a| *a != reading.text);
+        field.alternatives = alternatives;
+    }
+    found
+}
+
 fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::Result<ScanUpdate> {
     let located = reader.analyzer.locate(rgb, state.previous.as_ref());
     let mut seen = crate::diagnostics::Seen {
@@ -194,6 +241,7 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
         if state.misses >= LOST_AFTER {
             state.previous = None;
             state.recent.clear();
+            state.sharp_frames.clear();
             state.ink = None;
             state.sharpest = 0.0;
             state.seen = 0;
@@ -215,9 +263,12 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
         })
         .unwrap_or_default();
 
+    // Without the handwriting locator: it would take as long again on every
+    // frame, and the camera view stuttered. It reads the sharpest frame once,
+    // when the sheet is saved.
     let reading = reader
         .analyzer
-        .read_at(rgb, &located)
+        .read_at_with(rgb, &located, false)
         .map_err(|e| anyhow!("{e}"))?;
     seen.reading = Some(reading.clone());
     reader.remember(seen);
@@ -237,6 +288,7 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
             .is_some_and(|before| likeness(before, &ink) < SAME_INK);
     if other_sheet {
         state.recent.clear();
+        state.sharp_frames.clear();
         state.sharpest = 0.0;
         state.seen = 0;
         state.course = Votes::default();
@@ -248,6 +300,10 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
     }
     state.sharpest = state.sharpest.max(sharpness);
     if sharp || state.recent.is_empty() {
+        state.sharp_frames.push((rgb.clone(), located));
+        if state.sharp_frames.len() > INK_FRAMES {
+            state.sharp_frames.remove(0);
+        }
         state.recent.push(reading);
         if state.recent.len() > WINDOW {
             state.recent.remove(0);
@@ -287,6 +343,7 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
     };
     if other.course.is_some() || other.kind.is_some() {
         state.recent.clear();
+        state.sharp_frames.clear();
         state.seen = 0;
         return Ok(ScanUpdate {
             other_exam: Some(other),
@@ -305,7 +362,21 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
             || frames >= WINDOW
             || state.seen >= LONGEST)
     {
-        let mut result = reader.sheet_result(id, rgb, &fused, true)?;
+        // The scores and the total where they were written, on the latest
+        // sharp frames (one frame's reading of an unsure stroke changes with
+        // the camera's noise); what all frames agreed on is kept for the rest.
+        let sharp = std::mem::take(&mut state.sharp_frames);
+        let found = sharp
+            .iter()
+            .map(|(frame, at)| reader.analyzer.read_at_with(frame, at, true))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| anyhow!("{e}"))?;
+        let (frame, fused) = match (sharp.into_iter().last(), fuse_readings(&found)) {
+            (Some((frame, _)), Some(found)) => (frame, with_ink(&fused, found)),
+            _ => (rgb.clone(), fused),
+        };
+        let mut result = reader.sheet_result(id, &frame, &fused, true)?;
+        let verified = certain(&result, reader.has_roster());
         // A header that never read is no proof the sheet is this exam's.
         let unverified = [
             (
@@ -331,6 +402,7 @@ fn step(reader: &ExamReader, state: &mut LiveState, rgb: &RgbImage) -> anyhow::R
         // handwriting from its first frame.
         state.ink = None;
         state.recent.clear();
+        state.sharp_frames.clear();
         state.sharpest = 0.0;
         state.seen = 0;
         state.course = Votes::default();
@@ -840,10 +912,15 @@ mod tests {
         let reader = reader();
         let a = sheet(1);
         let first = reader.scan_frame(frame(&a, 0, 0)).unwrap();
+        // The frame a sheet is saved on also reads it with the handwriting
+        // locator, once; it is no tracked frame.
         let tracked: Vec<u32> = JITTER[1..4]
             .iter()
-            .map(|&(dx, dy)| reader.scan_frame(frame(&a, dx, dy)).unwrap().millis)
+            .map(|&(dx, dy)| reader.scan_frame(frame(&a, dx, dy)).unwrap())
+            .filter(|update| update.state != ScanState::Saved)
+            .map(|update| update.millis)
             .collect();
+        assert!(!tracked.is_empty());
         eprintln!(
             "first frame {} ms, tracked frames {tracked:?} ms",
             first.millis

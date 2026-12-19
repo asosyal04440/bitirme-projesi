@@ -465,6 +465,13 @@ pub struct FieldReading {
     pub quad: [Point; 4],
     /// `None` for fields that are located but not recognised (the name).
     pub reading: Option<CellReading>,
+    /// Numbers of two printed columns were found in this question's: the
+    /// sheet has more question columns than the exam (see [`crate::locator`]).
+    pub straddles: bool,
+    /// What else this field was read as (where it was written and in its
+    /// cell, or in other frames): the scores that add up to the total may be
+    /// among them.
+    pub alternatives: Vec<String>,
 }
 
 /// Where a sheet was found in a photo or camera frame.
@@ -496,9 +503,264 @@ pub struct SheetReading {
     pub fields: Vec<FieldReading>,
 }
 
+/// The confidence of a number read differently where it was written and in
+/// its cell: low enough to be looked at.
+const DISAGREEING_READINGS: f32 = 0.5;
+
+/// The confidence of scores and a total that add up (above
+/// [`crate::recognition::ACCEPTED_FROM`]): each was read on its
+/// own, and a misread digit rarely keeps the sum (two that cancel out, or a
+/// total misread to the same wrong sum, would have to coincide).
+pub const ADDS_UP: f32 = 0.99;
+
+/// The reading with its scores and total made sure when the scores add up
+/// to the total written on the sheet. A blank score counts as 0 (a missing
+/// stroke makes the sum fall short); the total must be written and above 0,
+/// every score must be a number within its question's `maximum` (two
+/// misreads that cancel out mostly push one past it: "16" read "26" and "19"
+/// read "9"), and no score may straddle a printed line.
+pub fn with_total_check(
+    sheet: &SheetReading,
+    maximum: impl Fn(usize) -> Option<f64>,
+) -> SheetReading {
+    if let Some(checked) = adding_up(sheet, &maximum) {
+        return checked;
+    }
+    // The values shown do not add up: one field read otherwise elsewhere (in
+    // its cell, or in another frame) may make them. Taken only when exactly
+    // one such reading does (a total of "47" read "62" on a frame of a phone,
+    // its other frames reading "47").
+    // Only the total is read again, and only beside scores that all read: a
+    // score read otherwise too, or a blank one taken for 0, let wrong scores
+    // add up by chance (silent errors on the test sheets went from 0.5% to
+    // 1.3%).
+    let blank_score = sheet.fields.iter().any(|f| {
+        matches!(f.field, SheetField::Score(_))
+            && f.reading.as_ref().is_none_or(|r| r.text.is_empty())
+    });
+    if blank_score {
+        return from_sure_total(sheet, &maximum);
+    }
+    let mut found: Option<SheetReading> = None;
+    for (index, field) in sheet.fields.iter().enumerate() {
+        if field.field != SheetField::DeclaredTotal {
+            continue;
+        }
+        for alternative in &field.alternatives {
+            let mut tried = sheet.clone();
+            let Some(reading) = tried.fields[index].reading.as_mut() else {
+                continue;
+            };
+            reading.text = alternative.clone();
+            if let Some(checked) = adding_up(&tried, &maximum) {
+                if found.is_some() {
+                    return sheet.clone();
+                }
+                found = Some(checked);
+            }
+        }
+    }
+    found.unwrap_or_else(|| from_sure_total(sheet, &maximum))
+}
+
+/// Scores read surely enough to be kept fixed while the others are worked
+/// out from the total.
+const SURE: f32 = crate::recognition::ACCEPTED_FROM;
+/// The most combinations of unsure scores' readings tried.
+const MOST_TRIED: usize = 256;
+/// The most unsure scores worked out from one total: one sum pins down one
+/// unknown, two when their readings narrow them; with four, readings that
+/// add up by chance were found on 3 of 240 test sheets (two swapped scores).
+const MOST_UNSURE: usize = 2;
+/// The confidence of a score worked out from the total but not read so
+/// anywhere: shown, to be looked at.
+const WORKED_OUT: f32 = 0.5;
+
+/// A total read surely, with scores of which some are not: the unsure ones
+/// are taken from what they were read as (in their cell, where written, in
+/// other frames) so that every score adds up to the total, when exactly one
+/// way does; the sure ones and the total are not changed. One unsure score
+/// that none of its readings make add up is shown worked out from the total
+/// (total less the sure scores), still to be looked at.
+fn from_sure_total(sheet: &SheetReading, maximum: &impl Fn(usize) -> Option<f64>) -> SheetReading {
+    let number = |text: &str| -> Option<f64> {
+        if text.is_empty() {
+            return Some(0.0);
+        }
+        let value: f64 = text.replace(',', ".").parse().ok()?;
+        value.is_finite().then_some(value)
+    };
+    let Some(total) = sheet
+        .fields
+        .iter()
+        .find(|f| f.field == SheetField::DeclaredTotal)
+        .and_then(|f| f.reading.as_ref())
+        .filter(|r| r.confidence >= SURE && !r.text.is_empty())
+        .and_then(|r| number(&r.text))
+        .filter(|&t| t > 0.0)
+    else {
+        return sheet.clone();
+    };
+    let mut sure_sum = 0.0;
+    // (field index, its candidate texts)
+    let mut unsure: Vec<(usize, Vec<String>)> = Vec::new();
+    for (at, field) in sheet.fields.iter().enumerate() {
+        let SheetField::Score(index) = field.field else {
+            continue;
+        };
+        if field.straddles {
+            return sheet.clone();
+        }
+        let fits = |text: &String| {
+            number(text).is_some_and(|v| v >= 0.0 && maximum(index).is_none_or(|m| v <= m + 1e-6))
+        };
+        match field.reading.as_ref() {
+            Some(r) if r.confidence >= SURE => sure_sum += number(&r.text).unwrap_or(f64::NAN),
+            reading => {
+                let mut candidates: Vec<String> = reading
+                    .map(|r| r.text.clone())
+                    .into_iter()
+                    .chain(field.alternatives.iter().cloned())
+                    .filter(fits)
+                    .collect();
+                candidates.dedup();
+                unsure.push((at, candidates));
+            }
+        }
+    }
+    if unsure.is_empty() || unsure.len() > MOST_UNSURE || !sure_sum.is_finite() {
+        return sheet.clone();
+    }
+    let tried: usize = unsure.iter().map(|(_, c)| c.len().max(1)).product();
+    let mut found: Option<Vec<String>> = None;
+    if tried <= MOST_TRIED && unsure.iter().all(|(_, c)| !c.is_empty()) {
+        for pick in 0..tried {
+            let mut rest = pick;
+            let texts: Vec<String> = unsure
+                .iter()
+                .map(|(_, c)| {
+                    let text = c[rest % c.len()].clone();
+                    rest /= c.len();
+                    text
+                })
+                .collect();
+            let sum: f64 = sure_sum + texts.iter().filter_map(|t| number(t)).sum::<f64>();
+            if (sum - total).abs() > 1e-6 {
+                continue;
+            }
+            if found.as_ref().is_some_and(|f| *f != texts) {
+                return sheet.clone();
+            }
+            found = Some(texts);
+        }
+    }
+    let mut tried_sheet = sheet.clone();
+    if let Some(texts) = found {
+        for ((at, _), text) in unsure.iter().zip(texts) {
+            set_text(&mut tried_sheet.fields[*at], text);
+        }
+        return adding_up(&tried_sheet, maximum).unwrap_or_else(|| sheet.clone());
+    }
+    let [(at, _)] = unsure.as_slice() else {
+        return sheet.clone();
+    };
+    let SheetField::Score(index) = sheet.fields[*at].field else {
+        return sheet.clone();
+    };
+    let left = total - sure_sum;
+    if left < 0.0 || maximum(index).is_some_and(|m| left > m + 1e-6) {
+        return sheet.clone();
+    }
+    let text = if left.fract().abs() < 1e-6 {
+        format!("{left:.0}")
+    } else {
+        format!("{left}").replace('.', ",")
+    };
+    let field = &mut tried_sheet.fields[*at];
+    set_text(field, text);
+    if let Some(reading) = field.reading.as_mut() {
+        reading.confidence = reading.confidence.min(WORKED_OUT);
+    }
+    tried_sheet
+}
+
+/// Shows `text` for a field, keeping what it was read as among its
+/// alternatives.
+fn set_text(field: &mut FieldReading, text: String) {
+    let Some(reading) = field.reading.as_mut() else {
+        return;
+    };
+    if reading.text == text {
+        return;
+    }
+    let old = std::mem::replace(&mut reading.text, text.clone());
+    field.alternatives.retain(|a| *a != text);
+    if !field.alternatives.contains(&old) {
+        field.alternatives.push(old);
+    }
+}
+
+/// The reading with its scores and total made sure, if they add up.
+fn adding_up(
+    sheet: &SheetReading,
+    maximum: &impl Fn(usize) -> Option<f64>,
+) -> Option<SheetReading> {
+    let mut sheet = sheet.clone();
+    let number = |text: &str| -> Option<f64> {
+        if text.is_empty() {
+            return Some(0.0);
+        }
+        let value: f64 = text.replace(',', ".").parse().ok()?;
+        value.is_finite().then_some(value)
+    };
+    let mut sum = 0.0;
+    let mut total = None;
+    for field in &sheet.fields {
+        let text = field.reading.as_ref().map(|r| r.text.as_str());
+        match field.field {
+            SheetField::Score(index) => {
+                let value = text.and_then(number)?;
+                if field.straddles || maximum(index).is_some_and(|m| value > m + 1e-6) {
+                    return None;
+                }
+                sum += value;
+            }
+            SheetField::DeclaredTotal => total = text.filter(|t| !t.is_empty()).and_then(number),
+            _ => {}
+        }
+    }
+    let scores = sheet
+        .fields
+        .iter()
+        .filter(|f| matches!(f.field, SheetField::Score(_)))
+        .count();
+    let total = total.filter(|&t| t > 0.0)?;
+    if scores < 2 || (sum - total).abs() > 1e-6 {
+        return None;
+    }
+    for field in &mut sheet.fields {
+        if let (SheetField::Score(_) | SheetField::DeclaredTotal, Some(reading)) =
+            (field.field, field.reading.as_mut())
+        {
+            reading.confidence = reading.confidence.max(ADDS_UP);
+        }
+    }
+    Some(sheet)
+}
+
+/// True when `text` has every character of `other`, in order, and more:
+/// `other` lost a stroke `text` read (or was read as blank).
+pub fn holds_more(text: &str, other: &str) -> bool {
+    let mut rest = text.chars();
+    text.chars().count() > other.chars().count() && other.chars().all(|c| rest.any(|t| t == c))
+}
+
 pub struct TemplateSheetAnalyzer {
     template: SheetTemplate,
     recognizer: CellRecognizer,
+    /// Finds where the scores and the total are written; without it the
+    /// table's cells are read where the template has them.
+    locator: Option<crate::locator::HandwritingLocator>,
     maximum_scores: BTreeMap<QuestionId, ScoreValue>,
     model_version: ModelVersion,
 }
@@ -525,9 +787,17 @@ impl TemplateSheetAnalyzer {
         Ok(Self {
             template,
             recognizer,
+            locator: None,
             maximum_scores,
             model_version,
         })
+    }
+
+    /// Reads each score and the total where it was written (see
+    /// [`crate::locator`]) instead of in the template's cell.
+    pub fn with_locator(mut self, locator: crate::locator::HandwritingLocator) -> Self {
+        self.locator = Some(locator);
+        self
     }
 
     /// Reader for an exam imported from its Word file: the table layout,
@@ -587,6 +857,18 @@ impl TemplateSheetAnalyzer {
         photo: &image::RgbImage,
         located: &Located,
     ) -> Result<SheetReading, AnalyzerError> {
+        self.read_at_with(photo, located, true)
+    }
+
+    /// [`Self::read_at`], with the handwriting locator or without it
+    /// (`find_ink`): it takes about as long as the rest of the reading, too
+    /// long for every camera frame.
+    pub fn read_at_with(
+        &self,
+        photo: &image::RgbImage,
+        located: &Located,
+        find_ink: bool,
+    ) -> Result<SheetReading, AnalyzerError> {
         let (width, height) = photo.dimensions();
         let Located {
             page_quad,
@@ -631,6 +913,29 @@ impl TemplateSheetAnalyzer {
         let aligner = moved.then(|| Aligner::from_cells(t.size().0, t.size().1, &table_cells));
         let aligner = aligner.as_ref().unwrap_or(&t.aligner);
         let table = aligner.align(photo, &to_photo, &table_cells);
+        // Where each score and the total were written, when they do not keep
+        // to their cells; a number not found there is read in its cell.
+        let inks = match self.locator.as_ref().filter(|_| find_ink) {
+            Some(locator) => {
+                let columns: Vec<(f64, f64)> = t
+                    .questions
+                    .iter()
+                    .map(|q| (q.score_cell.x, q.score_cell.x + q.score_cell.width))
+                    .collect();
+                Some(
+                    locator
+                        .find(photo, &to_photo, &columns)
+                        .map_err(|e| AnalyzerError::Failed(e.to_string()))?,
+                )
+            }
+            None => None,
+        };
+        let ink = |index: Option<usize>| {
+            inks.as_ref().and_then(|inks| match index {
+                Some(i) => inks.scores.get(i).cloned().flatten(),
+                None => inks.total.clone(),
+            })
+        };
 
         let mut cells = vec![
             (
@@ -638,53 +943,125 @@ impl TemplateSheetAnalyzer {
                 "student.name".to_owned(),
                 student[0],
                 None,
+                None,
             ),
             (
                 SheetField::StudentNumber,
                 "student.number".to_owned(),
                 student[1],
                 Some(CellKind::StudentNumber),
+                None,
             ),
         ];
         for (index, question) in t.questions.iter().enumerate() {
+            let found = ink(Some(index));
             cells.push((
                 SheetField::Score(index),
                 format!("question:{}.earned_score", question.id),
-                table[index],
+                found.as_ref().map_or(table[index], |ink| ink.rect),
                 Some(CellKind::Score),
+                found.map(|ink| (ink.image, table[index], ink.straddles)),
             ));
         }
+        let found = ink(None);
         cells.push((
             SheetField::DeclaredTotal,
             "declared_total".to_owned(),
-            table[t.questions.len()],
+            found
+                .as_ref()
+                .map_or(table[t.questions.len()], |ink| ink.rect),
             Some(CellKind::DeclaredTotal),
+            found.map(|ink| (ink.image, table[t.questions.len()], ink.straddles)),
         ));
 
         // The cells are read at once, one per core: a camera frame is read
         // several times a second and the cells do not depend on each other.
-        let fields = crate::vision::parallel_map(&cells, |(field, field_key, rect, kind)| {
+        let fields = crate::vision::parallel_map(&cells, |(field, field_key, rect, kind, cut)| {
             let (field, field_key, rect, kind) = (*field, field_key.clone(), *rect, *kind);
             let quad = rect.corners().map(|p| to_photo.apply(p));
             let reading = kind
                 .map(|kind| {
-                    let crop = crop(photo, &quad);
-                    let image = CellImage::new(
-                        crop.width() as usize,
-                        crop.height() as usize,
-                        crop.as_raw(),
-                    )
-                    .map_err(|e| AnalyzerError::Failed(e.to_string()))?;
-                    self.recognizer
-                        .read(&image, kind)
-                        .map_err(|e| AnalyzerError::Failed(e.to_string()))
+                    let read = |crop: &image::RgbImage| {
+                        let image = CellImage::new(
+                            crop.width() as usize,
+                            crop.height() as usize,
+                            crop.as_raw(),
+                        )
+                        .map_err(|e| AnalyzerError::Failed(e.to_string()))?;
+                        self.recognizer
+                            .read(&image, kind)
+                            .map_err(|e| AnalyzerError::Failed(e.to_string()))
+                    };
+                    let Some((cut, cell, straddles)) = cut else {
+                        return read(&crop(photo, &quad)).map(|r| (r, Vec::new()));
+                    };
+                    // The cell is read too: the point or comma of a half
+                    // score touches the row's line and goes with the print,
+                    // and a "4" cut from its cell's lines can read as a "9".
+                    // The same digits with a point are the half score; two
+                    // readings that disagree otherwise need a look (taking
+                    // the surer one without it doubled the wrong values
+                    // accepted on the real-photo test set).
+                    let found = read(cut)?;
+                    let whole = read(&crop(photo, &cell.corners().map(|p| to_photo.apply(p))))?;
+                    let texts = [found.text.clone(), whole.text.clone()];
+                    let digits = |text: &str| text.replace(['.', ','], "");
+                    let pointed = |text: &str| text.contains(['.', ',']);
+                    let reading = if pointed(&whole.text)
+                        && !pointed(&found.text)
+                        && digits(&whole.text) == found.text
+                    {
+                        whole
+                    } else if whole.text == found.text
+                        || (pointed(&found.text)
+                            && !pointed(&whole.text)
+                            && digits(&found.text) == whole.text)
+                    {
+                        found
+                    } else {
+                        // One that holds all of the other's digits and more
+                        // is shown ("15" over "5", "7" over nothing: a stroke
+                        // the other missed); otherwise the surer one.
+                        let surer = if holds_more(&whole.text, &found.text) {
+                            whole
+                        } else if holds_more(&found.text, &whole.text) {
+                            found
+                        } else if whole.confidence > found.confidence {
+                            whole
+                        } else {
+                            found
+                        };
+                        CellReading {
+                            confidence: surer.confidence.min(DISAGREEING_READINGS),
+                            ..surer
+                        }
+                    };
+                    let alternatives = texts.into_iter().filter(|t| *t != reading.text).collect();
+                    // Two printed columns' numbers are not one score.
+                    Ok((
+                        if *straddles {
+                            CellReading {
+                                confidence: reading.confidence.min(DISAGREEING_READINGS),
+                                ..reading
+                            }
+                        } else {
+                            reading
+                        },
+                        alternatives,
+                    ))
                 })
                 .transpose()?;
+            let (reading, alternatives) = match reading {
+                Some((reading, alternatives)) => (Some(reading), alternatives),
+                None => (None, Vec::new()),
+            };
             Ok(FieldReading {
                 field,
                 field_key,
                 quad,
                 reading,
+                straddles: cut.as_ref().is_some_and(|c| c.2),
+                alternatives,
             })
         })
         .into_iter()
@@ -924,6 +1301,23 @@ pub fn fuse_readings(readings: &[SheetReading]) -> Option<SheetReading> {
             .iter()
             .map(|r| r.confidence.clamp(0.0, 1.0))
             .fold(0.0_f32, f32::max);
+        let mut alternatives: Vec<String> = Vec::new();
+        for other in readings
+            .iter()
+            .filter_map(|r| r.fields.get(index))
+            .filter(|f| f.field == field.field)
+            .flat_map(|f| {
+                f.reading
+                    .iter()
+                    .map(|r| r.text.clone())
+                    .chain(f.alternatives.clone())
+            })
+        {
+            if other != text && !alternatives.contains(&other) {
+                alternatives.push(other);
+            }
+        }
+        field.alternatives = alternatives;
         field.reading = Some(CellReading {
             text,
             confidence: surest * members.len() as f32 / frames,
@@ -997,9 +1391,109 @@ mod tests {
                         text: (*text).to_owned(),
                         confidence: *confidence,
                     }),
+                    straddles: false,
+                    alternatives: Vec::new(),
                 })
                 .collect(),
         }
+    }
+
+    /// Scores, then the total.
+    fn with_total(cells: &[(&str, f32)]) -> SheetReading {
+        let mut sheet = reading(cells);
+        let last = sheet.fields.len() - 1;
+        sheet.fields[last].field = SheetField::DeclaredTotal;
+        sheet
+    }
+
+    fn confidences(sheet: &SheetReading) -> Vec<f32> {
+        sheet
+            .fields
+            .iter()
+            .map(|f| f.reading.as_ref().unwrap().confidence)
+            .collect()
+    }
+
+    #[test]
+    fn scores_that_add_up_to_the_written_total_are_sure() {
+        let sheet = with_total(&[
+            ("10", 0.7),
+            ("15", 0.3),
+            ("", 0.9),
+            ("7.5", 0.5),
+            ("32,5", 0.5),
+        ]);
+        assert_eq!(
+            confidences(&with_total_check(&sheet, |_| None)),
+            [ADDS_UP, ADDS_UP, ADDS_UP, ADDS_UP, ADDS_UP]
+        );
+    }
+
+    #[test]
+    fn a_total_read_otherwise_in_another_frame_can_make_the_scores_add_up() {
+        let mut sheet = with_total(&[("10", 0.3), ("15", 0.4), ("62", 0.2)]);
+        sheet.fields[2].alternatives = vec!["47".into(), "25".into()];
+        let checked = with_total_check(&sheet, |_| None);
+        assert_eq!(checked.fields[2].reading.as_ref().unwrap().text, "25");
+        assert_eq!(confidences(&checked), [ADDS_UP, ADDS_UP, ADDS_UP]);
+        // A score is not read otherwise to make it add up.
+        sheet.fields[2].alternatives.clear();
+        sheet.fields[0].alternatives = vec!["47".into()];
+        let checked = with_total_check(&sheet, |_| None);
+        assert_eq!(confidences(&checked), confidences(&sheet));
+    }
+
+    #[test]
+    fn a_sure_total_picks_the_reading_of_an_unsure_score_that_adds_up() {
+        let text = |sheet: &SheetReading, at: usize| {
+            sheet.fields[at].reading.as_ref().unwrap().text.clone()
+        };
+        // 10 sure, "5" unsure (its cell read "15"), total 25 sure.
+        let mut sheet = with_total(&[("10", 0.99), ("5", 0.4), ("25", 0.99)]);
+        sheet.fields[1].alternatives = vec!["15".into()];
+        let checked = with_total_check(&sheet, |_| None);
+        assert_eq!(text(&checked, 1), "15");
+        assert_eq!(confidences(&checked), [ADDS_UP, ADDS_UP, ADDS_UP]);
+        // Read nowhere as 15: shown worked out from the total, still unsure.
+        sheet.fields[1].alternatives.clear();
+        let checked = with_total_check(&sheet, |_| None);
+        assert_eq!(text(&checked, 1), "15");
+        assert!(checked.fields[1].reading.as_ref().unwrap().confidence < SURE);
+        assert_eq!(checked.fields[1].alternatives, ["5"]);
+        // Not past the question's maximum.
+        assert_eq!(text(&with_total_check(&sheet, |_| Some(12.0)), 1), "5");
+        // Nor from an unsure total.
+        let unsure_total = with_total(&[("10", 0.99), ("5", 0.4), ("25", 0.9)]);
+        assert_eq!(text(&with_total_check(&unsure_total, |_| None), 1), "5");
+    }
+
+    #[test]
+    fn scores_that_do_not_add_up_or_cannot_be_summed_stay_unsure() {
+        for cells in [
+            // A lost stroke: 15 read as 5.
+            &[("10", 0.7), ("5", 0.3), ("25", 0.5)][..],
+            // No total written.
+            &[("10", 0.7), ("0", 0.3), ("", 0.5)],
+            // A crossed-out correction is never taken on the sum alone.
+            &[("10", 0.7), ("~5", 0.3), ("15", 0.5)],
+        ] {
+            let sheet = with_total(cells);
+            assert_eq!(
+                confidences(&with_total_check(&sheet, |_| None)),
+                confidences(&sheet)
+            );
+        }
+        let over = with_total(&[("26", 0.7), ("9", 0.3), ("35", 0.5)]);
+        assert_eq!(
+            confidences(&with_total_check(&over, |_| Some(20.0))),
+            confidences(&over)
+        );
+        let mut straddling = with_total(&[("10", 0.7), ("15", 0.3), ("25", 0.5)]);
+        straddling.fields[1].straddles = true;
+        assert_eq!(
+            confidences(&with_total_check(&straddling, |_| None)),
+            confidences(&straddling)
+        );
     }
 
     fn fused(readings: &[SheetReading]) -> Vec<(String, f32)> {
@@ -1039,5 +1533,20 @@ mod tests {
         assert_eq!(result[0].0, "28");
         assert!((result[0].1 - 0.4).abs() < 1e-6);
         assert!(fuse_readings(&[]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod holds_more_tests {
+    use super::holds_more;
+
+    #[test]
+    fn a_reading_that_lost_a_stroke_is_held_by_the_fuller_one() {
+        assert!(holds_more("15", "5"));
+        assert!(holds_more("7", ""));
+        assert!(holds_more("14.5", "145"));
+        assert!(!holds_more("5", "15"));
+        assert!(!holds_more("15", "15"));
+        assert!(!holds_more("19", "15"));
     }
 }

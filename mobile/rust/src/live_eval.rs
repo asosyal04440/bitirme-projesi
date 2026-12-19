@@ -262,6 +262,11 @@ fn replay(dir: &Path, reader: &ExamReader) -> Replayed {
         .enumerate()
         .filter_map(|(i, f)| Some((i, f["sheet"].as_str()?.to_owned())))
         .collect();
+    // Recordings from 1.1.16 on keep what the phone read on the sheets it
+    // saved.
+    for f in frames.iter().filter(|f| f.get("read").is_some()) {
+        eprintln!("PHONE {} {}", f["frame"], f["read"]);
+    }
     let mut report = Replayed {
         app_saved: app.len(),
         confirmed: app.iter().filter(|(_, s)| truth(s).is_some()).count(),
@@ -291,6 +296,12 @@ fn replay(dir: &Path, reader: &ExamReader) -> Replayed {
         for cell in &sheet.cells {
             report.cells += 1;
             let expected = label["values"][&cell.field].as_str().map(str::to_owned);
+            if cell.value != expected {
+                eprintln!(
+                    "DIFF {} app={expected:?} replay={:?} text={:?} conf={}",
+                    cell.field, cell.value, cell.text, cell.confidence
+                );
+            }
             report.right += usize::from(cell.value == expected);
         }
     }

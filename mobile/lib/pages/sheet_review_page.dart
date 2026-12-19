@@ -272,7 +272,9 @@ class _SheetReviewPageState extends State<SheetReviewPage> {
               cell: cell,
               controller: _values[cell.field]!,
               showModel: !verified,
-              confident: cell.confidence >= _confident,
+              // A value the reader did not accept (above the maximum, two
+              // readings that disagree, ...) is marked however sure the model.
+              confident: cell.accepted && cell.confidence >= _confident,
             ),
           const SizedBox(height: 16),
           if (_result.outcomes.isNotEmpty) ...[

@@ -26,6 +26,11 @@ String reviewText(IssueResult issue) {
       return 'Öğrenci numarası 11 hane değil (${issue.detail ?? ''}); kontrol edin.';
     case 'header_unverified':
       return 'Kâğıdın ders kodu ya da sınav türü okunamadı; bu sınavın kâğıdı olduğunu doğrulayın.';
+    case 'column_count':
+      final parts = (issue.detail ?? '').split('/');
+      return parts.length == 2
+          ? 'Kâğıttaki tabloda ${parts[0]} soru sütunu var, bu sınavda ${parts[1]} soru tanımlı. Puanlar yanlış sütunlardan okunmuş olabilir; sınavı kâğıttan yeniden kurun.'
+          : 'Bir sorunun hücresinde basılı çizginin iki yanında ayrı puanlar var: kâğıtta sınavdakinden fazla soru sütunu olabilir. Sınavı kâğıttan yeniden kurun.';
     case 'page_failed':
       return 'Kâğıt işlenemedi. Fotoğrafı yeniden çekin.';
     default:

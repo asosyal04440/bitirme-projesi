@@ -15,6 +15,7 @@ use exam_core::domain::{
     ReviewIssue, ReviewReason, ScoreValue, SourceRegion, StudentNumber,
 };
 use exam_import::ImportedExam;
+use exam_infrastructure::locator::HandwritingLocator;
 use exam_infrastructure::persistence::InMemorySessionRepository;
 use exam_infrastructure::recognition::CellRecognizer;
 use exam_infrastructure::sheet::{
@@ -23,6 +24,10 @@ use exam_infrastructure::sheet::{
 use exam_infrastructure::vision::{warp_quad, Point};
 use std::io::Cursor;
 use std::sync::Mutex;
+
+/// The handwriting locator (`experiments/locator`), built into the library:
+/// 2 MB, and the app's Dart side does not need to know about it.
+const HANDWRITING_LOCATOR: &[u8] = include_bytes!("../../../../models/handwriting-locator.onnx");
 
 pub struct RosterStudent {
     pub number: String,
@@ -293,7 +298,10 @@ impl ExamReader {
             &readable,
             ModelVersion::new(MODEL_NAME, MODEL_REVISION).map_err(|e| anyhow!("{e}"))?,
         )
-        .map_err(|e| anyhow!("{e}"))?;
+        .map_err(|e| anyhow!("{e}"))?
+        .with_locator(
+            HandwritingLocator::from_bytes(HANDWRITING_LOCATOR).map_err(|e| anyhow!("{e}"))?,
+        );
         let roster = if roster.is_empty() {
             None
         } else {
@@ -497,6 +505,20 @@ impl ExamReader {
         sheet: &SheetReading,
         with_crops: bool,
     ) -> anyhow::Result<SheetResult> {
+        // Scores that add up to the total written beside them are sure.
+        let template = self.analyzer.template();
+        let maximum = |index: usize| -> Option<f64> {
+            let id = QuestionId::new(&template.questions.get(index)?.printed_id).ok()?;
+            self.exam
+                .questions
+                .get(&id)?
+                .maximum_score
+                .to_string()
+                .parse()
+                .ok()
+        };
+        let checked = exam_infrastructure::sheet::with_total_check(sheet, maximum);
+        let sheet = &checked;
         let extraction = self.analyzer.extraction(0, sheet);
 
         let mut cells = Vec::new();
@@ -547,7 +569,19 @@ impl ExamReader {
                 },
             });
         }
-        self.evaluate(sheet_id, sheet.page_found, &extraction, cells)
+        let mut result = self.evaluate(sheet_id, sheet.page_found, &extraction, cells)?;
+        // Numbers of two printed columns in one question's: the sheet has more
+        // question columns than the exam, which is another exam's or was set
+        // up wrong ("10" and "15" read as "1015").
+        if sheet.fields.iter().any(|f| f.straddles) {
+            result.requires_review = true;
+            result.issues.push(IssueResult {
+                reason: "column_count".to_owned(),
+                field: "table".to_owned(),
+                detail: None,
+            });
+        }
+        Ok(result)
     }
 
     /// Reads one frame of the live camera preview. Call it for frame after

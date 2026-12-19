@@ -23,8 +23,13 @@ const BAND_SCALE: f64 = 3.0;
 /// A sample is ink when it is this much darker than the paper; printed table
 /// lines in a phone photo are grey rather than black.
 const DARK: f32 = 0.82;
+/// Spread of a pixel's channels, against its brightest, above which it is
+/// handwriting in colour rather than print.
+const INK_COLOUR: f32 = 0.3;
 /// A sample is (faint) ink when it is this much darker than the paper.
 const FAINT: f32 = 0.92;
+/// Samples around a coloured pixel that are taken for ink too.
+const INK_REACH: usize = 2;
 /// Share of the two table rows a column must be dark in to be a printed line
 /// (handwritten digits cover far less of it).
 const LINE_COVERAGE: f32 = 0.7;
@@ -38,8 +43,9 @@ const TILT: usize = 1;
 /// Narrowest question column, in template pixels (a label is 4-5 characters).
 const MIN_COLUMN: f64 = 20.0;
 /// Template pixels the first column's left line may lie from where the
-/// registration puts it.
-const START_REACH: f64 = 16.0;
+/// registration puts it (a midterm sheet prints it 15 to the right of the
+/// template's, and a camera frame registered coarsely put it 19 away).
+const START_REACH: f64 = 26.0;
 /// Samples a line may lie apart in the table's two rows.
 const ROW_DRIFT: usize = 4;
 /// Template pixels of the table band over which the rows' offset is found.
@@ -85,22 +91,27 @@ pub fn detect_exam(
         return Err(DetectError::NotLocated);
     }
     let table = table_lines(template, photo, located).ok_or(DetectError::NoTable)?;
-    let rows = table.rows;
-
-    // Every printed text to read: the Soru-PÇ labels, then the header. The
-    // labels come from the mapping row's cells: one cell may cover several
-    // questions (`(S3,S4)-PÇ3`), and then the score row has more cells than it.
-    let mut rects: Vec<Rect> = table
-        .mapping
-        .windows(2)
-        .zip(&table.mapping_shift)
-        .map(|(pair, shift)| Rect {
-            x: pair[0],
-            y: rows.mapping.0 + shift,
-            width: pair[1] - pair[0],
-            height: rows.mapping.1,
-        })
-        .collect();
+    let mut labels = read_labels(template, text, photo, located, &table)?;
+    let mut table = table;
+    // Handwriting in the score row may pass for a column line (a "1" written
+    // upright in blue or black), and cells of uneven widths then hide the
+    // real lines. The lines of the table cross into the mapping row above,
+    // the handwriting does not; labels that name other questions than the
+    // columns found under them tell. The table is then found again from the
+    // lines both rows print, and the one whose labels agree better with its
+    // columns is kept.
+    if label_mismatch(&table, &labels) > 0 {
+        if let Some(strict) = table_lines_with(template, photo, located, true) {
+            if strict.score != table.score {
+                let strict_labels = read_labels(template, text, photo, located, &strict)?;
+                if label_mismatch(&strict, &strict_labels) < label_mismatch(&table, &labels) {
+                    (table, labels) = (strict, strict_labels);
+                }
+            }
+        }
+    }
+    // The header's printed texts.
+    let mut rects: Vec<Rect> = Vec::new();
     let header = template.header().copied();
     if let Some(h) = header {
         // The title is too long to read in one piece without squeezing its
@@ -119,36 +130,11 @@ pub fn detect_exam(
         rects.extend([h.course, left, right]);
         rects.extend(h.group);
     }
-    let label_count = table.mapping.len() - 1;
-    let cuts: Vec<RgbImage> = rects
+    let crops: Vec<RgbImage> = rects
         .iter()
-        .map(|&rect| cut(template, photo, located, rect))
+        .map(|&rect| tighten(&cut(template, photo, located, rect)))
         .collect();
-    let crops: Vec<RgbImage> = cuts.iter().map(tighten).collect();
-    let mut texts = read_all(text, &crops)?;
-    // A label too long for its cell is printed on two lines (`PÇ2-PÇ5-` over
-    // `PÇ11`); the reader takes one line at a time.
-    for (index, label) in texts.iter_mut().take(label_count).enumerate() {
-        let lines = text_lines(&cuts[index]);
-        if lines.len() > 1 {
-            *label = read_all(text, &lines)?.concat();
-        }
-    }
-    // A label that did not read is read again from the untrimmed cell: the
-    // mapping row is one line of text that fills its height, and trimming it
-    // to the ink can cut the brackets or the first letter.
-    for (index, label) in texts.iter_mut().take(label_count).enumerate() {
-        if !parse_mapping(label).is_empty() {
-            continue;
-        }
-        if let Ok(reading) = text.read(&cuts[index]) {
-            if !parse_mapping(&reading.text).is_empty() {
-                *label = reading.text;
-            }
-        }
-    }
-    let mut texts = texts.into_iter();
-    let labels: Vec<String> = texts.by_ref().take(label_count).collect();
+    let mut texts = read_all(text, &crops)?.into_iter();
 
     let (numbers, outcomes, unplaced) = assign_labels(&table.mapping, &table.score, &labels);
 
@@ -219,6 +205,83 @@ pub fn detect_exam(
         ),
         warnings,
     })
+}
+
+/// The Soru-PÇ labels, one per cell of the mapping row: one cell may cover
+/// several questions (`(S3,S4)-PÇ3`), and then the score row has more cells
+/// than it.
+fn read_labels(
+    template: &SheetTemplate,
+    text: &PrintedTextReader,
+    photo: &RgbImage,
+    located: &Located,
+    table: &TableLines,
+) -> Result<Vec<String>, DetectError> {
+    let rows = table.rows;
+    let cuts: Vec<RgbImage> = table
+        .mapping
+        .windows(2)
+        .zip(&table.mapping_shift)
+        .map(|(pair, shift)| Rect {
+            x: pair[0],
+            y: rows.mapping.0 + shift,
+            width: pair[1] - pair[0],
+            height: rows.mapping.1,
+        })
+        .map(|rect| cut(template, photo, located, rect))
+        .collect();
+    let crops: Vec<RgbImage> = cuts.iter().map(tighten).collect();
+    let mut labels = read_all(text, &crops)?;
+    // A label too long for its cell is printed on two lines (`PÇ2-PÇ5-` over
+    // `PÇ11`); the reader takes one line at a time.
+    for (index, label) in labels.iter_mut().enumerate() {
+        let lines = text_lines(&cuts[index]);
+        if lines.len() > 1 {
+            *label = read_all(text, &lines)?.concat();
+        }
+    }
+    // A label that did not read is read again from the untrimmed cell: the
+    // mapping row is one line of text that fills its height, and trimming it
+    // to the ink can cut the brackets or the first letter.
+    for (index, label) in labels.iter_mut().enumerate() {
+        if !parse_mapping(label).is_empty() {
+            continue;
+        }
+        if let Ok(reading) = text.read(&cuts[index]) {
+            if !parse_mapping(&reading.text).is_empty() {
+                *label = reading.text;
+            }
+        }
+    }
+    Ok(labels)
+}
+
+/// How many score columns the table has under its labels more or fewer than
+/// the labels name (cells whose label did not read are not counted).
+fn label_mismatch(table: &TableLines, labels: &[String]) -> usize {
+    table
+        .mapping
+        .windows(2)
+        .zip(labels)
+        .map(|(cell, label)| {
+            let named: usize = parse_mapping(label)
+                .iter()
+                .map(|group| group.questions.len())
+                .sum();
+            if named == 0 {
+                return 0;
+            }
+            let covered = table
+                .score
+                .windows(2)
+                .filter(|c| {
+                    let middle = (c[0] + c[1]) / 2.0;
+                    middle >= cell[0] && middle < cell[1]
+                })
+                .count();
+            covered.abs_diff(named)
+        })
+        .sum()
 }
 
 /// Reads every crop, spread over the CPU's cores (a phone has several; one
@@ -642,9 +705,47 @@ pub fn table_lines(
     photo: &RgbImage,
     located: &Located,
 ) -> Option<TableLines> {
+    table_lines_with(template, photo, located, false)
+}
+
+/// [`table_lines`]; when `strict`, a line of the score row counts only where
+/// the mapping row prints it too (handwriting stays in the score row).
+fn table_lines_with(
+    template: &SheetTemplate,
+    photo: &RgbImage,
+    located: &Located,
+    strict: bool,
+) -> Option<TableLines> {
     // Where the table sits on this sheet: another form may print it lower, or
     // with rows of another height. The template's rows are the starting point.
-    let rows = table_rows_in(template, photo, located).unwrap_or_else(|| template.table_rows());
+    // Rows found a few pixels off put the strips sampled for the column lines
+    // on the rows' own lines, where every column is dark and none stands out
+    // (a phone photo of a midterm sheet gave 2 columns of its 5): the
+    // template's rows are tried too, and the more columns kept.
+    let template_rows = template.table_rows();
+    let found = table_rows_in(template, photo, located);
+    let with_found = found.and_then(|rows| lines_with_rows(template, photo, located, rows, strict));
+    let with_template = (found.is_some() && found != Some(template_rows))
+        .then(|| lines_with_rows(template, photo, located, template_rows, strict))
+        .flatten();
+    match (with_found, with_template) {
+        (Some(a), Some(b)) => Some(if b.score.len() > a.score.len() { b } else { a }),
+        (a, b) => a.or(b).or_else(|| {
+            found
+                .is_none()
+                .then(|| lines_with_rows(template, photo, located, template_rows, strict))
+                .flatten()
+        }),
+    }
+}
+
+fn lines_with_rows(
+    template: &SheetTemplate,
+    photo: &RgbImage,
+    located: &Located,
+    rows: TableRows,
+    strict: bool,
+) -> Option<TableLines> {
     let (width, _) = template.size();
     let left = rows.first_column - 12.0;
     // Within the header table above, which the question table never passes.
@@ -671,6 +772,29 @@ pub fn table_lines(
         .pixels()
         .map(|p| f32::from(p[0].max(p[1]).max(p[2])))
         .collect();
+    // Coloured pixels are never a line: the print is grey or black, scores
+    // are written in red or blue, and an upright "1" pressed hard would pass
+    // for a column line (a phone photo of a filled midterm gave 2 columns of
+    // its 5).
+    let strongly: Vec<bool> = image
+        .pixels()
+        .map(|p| {
+            let (high, low) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+            f32::from(high - low) > INK_COLOUR * f32::from(high)
+        })
+        .collect();
+    // A camera frame keeps colour at half its resolution (YUV 4:2:0): a thin
+    // red stroke keeps its colour only in its middle, its edges come out grey.
+    // The pixels around a coloured one are ink too (a phone's frames of a
+    // filled midterm took a written "1" and "8" for column lines).
+    let coloured: Vec<bool> = (0..bh)
+        .flat_map(|y| (0..bw).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let (x0, x1) = (x.saturating_sub(INK_REACH), (x + INK_REACH).min(bw - 1));
+            let (y0, y1) = (y.saturating_sub(INK_REACH), (y + INK_REACH).min(bh - 1));
+            (y0..=y1).any(|yy| (x0..=x1).any(|xx| strongly[yy * bw + xx]))
+        })
+        .collect();
     // Paper level around each column (shadows fall across the table): the
     // column's bright end, then the brightest of its neighbours.
     let column_paper: Vec<f32> = (0..bw)
@@ -689,10 +813,10 @@ pub fn table_lines(
                 .fold(1.0_f32, f32::max)
         })
         .collect();
-    let dark = |x: usize, y: usize| values[y * bw + x] < paper[x] * DARK;
+    let dark = |x: usize, y: usize| !coloured[y * bw + x] && values[y * bw + x] < paper[x] * DARK;
     // Lines blurred thin and grey (a close-up of a small print) are only
     // slightly darker than the paper.
-    let faint = |x: usize, y: usize| values[y * bw + x] < paper[x] * FAINT;
+    let faint = |x: usize, y: usize| !coloured[y * bw + x] && values[y * bw + x] < paper[x] * FAINT;
     let offsets = row_offsets(&rows, top, pad, bw, bh, &dark);
     // Each row is sampled only in its strips above and below the text (the
     // label is centred, the handwriting mostly too): a printed line crosses
@@ -800,7 +924,14 @@ pub fn table_lines(
         .copied()
         .rfind(|&x| x > start + MIN_COLUMN && x <= extent + 4.0)
         .or_else(|| strong.iter().copied().rfind(|&x| x > start + MIN_COLUMN))?;
-    let score = row_lines(&score, start, end, left, true);
+    let score = if strict {
+        let both: Vec<f32> = (0..score.len())
+            .map(|x| score[x].min(widest(&mapping, x)))
+            .collect();
+        row_lines(&both, start, end, left, true)
+    } else {
+        row_lines(&score, start, end, left, true)
+    };
     // The mapping row's cells are the score row's, merged where a label covers
     // several questions: a line of the score row is the mapping row's too
     // where that row prints it. Found from the mapping row alone, letters of a
@@ -1242,9 +1373,12 @@ pub fn read_exam_kind(
 
 /// Whether a course code read from a sheet is `expected`: the same number and
 /// the same letters, but for the ones the reader confuses with `İ` (`I`, `L`,
-/// `F`): `MAT101` is not `MAK101`, nor `BİLM311` `BİL311`. `None` when
-/// `read` does not look like a course code (letters, then a three or four
-/// digit number), so says nothing about the course.
+/// `F`, `T`). `None` when `read` does not look like a course code (letters,
+/// then a three or four digit number), or when it has the number and letters
+/// a letter or two away (`BLM311`, `BTLM311` for `BİLM311`: the reader drops
+/// and mistakes the dotted `İ`; but `BİL311` is another course's code): the
+/// header then needs a look, but does not refuse the sheet. A different
+/// number, or letters further apart, is another course.
 pub fn same_course(expected: &str, read: &str) -> Option<bool> {
     let split = |code: &str| -> Option<(String, String)> {
         let folded = fold(code);
@@ -1263,10 +1397,42 @@ pub fn same_course(expected: &str, read: &str) -> Option<bool> {
     let shape = |letters: &str| -> String {
         letters
             .chars()
-            .map(|c| if matches!(c, 'I' | 'L' | 'F') { 'I' } else { c })
+            .map(|c| {
+                if matches!(c, 'I' | 'L' | 'F' | 'T') {
+                    'I'
+                } else {
+                    c
+                }
+            })
             .collect()
     };
-    Some(number == want_number && shape(&want_letters) == shape(&letters))
+    if number != want_number {
+        return Some(false);
+    }
+    let (want, got) = (shape(&want_letters), shape(&letters));
+    match letter_distance(&want, &got) {
+        0 => Some(true),
+        1..=2 => None,
+        _ => Some(false),
+    }
+}
+
+/// Letters inserted, dropped or changed to turn `a` into `b`.
+fn letter_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = (diagonal + usize::from(ca != cb))
+                .min(row[j] + 1)
+                .min(above + 1);
+            diagonal = above;
+        }
+    }
+    row[b.len()]
 }
 
 /// `BİLM374-2022-YAPAY ZEKA` → (`BİLM374`, `YAPAY ZEKA`).
@@ -1450,6 +1616,11 @@ mod tests {
         assert_eq!(same_course("BİLM311", "BFLM311"), Some(true));
         assert_eq!(same_course("BİLM311", "BİLM374"), Some(false));
         assert_eq!(same_course("BİLM311", "MAT311"), Some(false));
+        assert_eq!(same_course("BİLM311", "EEM311"), Some(false));
+        // The reader drops or mistakes the dotted İ: a look, not a refusal.
+        assert_eq!(same_course("BİLM311", "BLM311"), None);
+        assert_eq!(same_course("BİLM311", "BTLM311"), Some(true));
+        assert_eq!(same_course("BİLM311", "BL311"), None);
         assert_eq!(same_course("BİLM311", "BİLM"), None);
         // Misreadings that are no course code say nothing.
         assert_eq!(same_course("BİLM374", "1"), None);
