@@ -1,4 +1,53 @@
-# Bitirme Projesi — Exam Document Foundation
+# Sınav Okuyucu
+
+İnönü Üniversitesi Bilgisayar Mühendisliği bitirme projesi. Sınav kâğıdını telefon kamerasıyla okuyan ve sonuçları program çıktılarına (PÇ) göre hesaplayan mobil uygulama.
+
+Uygulama kâğıttaki Soru-PÇ tablosunu bulur, el yazısı puanları, toplam notu ve öğrenci numarasını okur. Puanların toplamını kâğıttaki notla karşılaştırır, emin olmadığı değerleri kırmızı gösterir ve Excel raporu hazırlar. Bütün işlemler telefonda yapılır, internet gerekmez ve öğrenci bilgisi hiçbir yere gönderilmez.
+
+![Uygulama ekranları](mobile/screenshots/ekranlar.png)
+
+*Ekranlardaki isimler, numaralar ve notlar uydurmadır.*
+
+## Kurulum (Android)
+
+1. [Son sürüm](https://github.com/asosyal04440/bitirme-projesi/releases/latest) sayfasından adı `arm64-v8a.apk` ile biten dosyayı telefona indirin.
+2. Dosyayı açın. Telefon sorarsa bu kaynaktan yüklemeye izin verin.
+3. Uygulama ilk kâğıt okutulurken kamera izni ister.
+
+Android 7.0 veya üstü gerekir.
+
+## Kullanım
+
+1. Ana ekranda **Kâğıt okut** düğmesine basın ve kâğıdı kameraya gösterin. Ders, sınav ve soruların PÇ'leri kâğıttan okunur.
+2. Soruların tam puanlarını girin. Kâğıtta basılı olmadıkları için uygulama bunları okuyamaz.
+3. Kâğıtları art arda gösterin. Her kâğıt okununca kendiliğinden kaydedilir.
+4. Kırmızı değerleri yanındaki resimle karşılaştırın, gerekiyorsa düzeltip onaylayın.
+5. **Excel** düğmesiyle raporu alın.
+
+Öğrenciler sekmesinden sınıf listesi yüklenirse numaralar isimlerle eşleştirilir.
+
+## Kaynak kod
+
+| Klasör | İçerik |
+|---|---|
+| `crates/` | Rust çekirdeği: sınav kuralları, görüntü işleme, el yazısı okuma |
+| `mobile/` | Flutter uygulaması ve Rust köprüsü |
+| `models/` | Eğitilmiş modeller ve ölçüm sonuçları |
+| `tools/` | Yapay kâğıt üreteci, model eğitimi ve ölçüm araçları |
+| `experiments/` | El yazısı bulucu modelin eğitimi ve denemeler |
+
+Uygulamayı kaynak koddan derlemek için Flutter, Rust ve Android NDK gerekir:
+
+```text
+cd mobile
+flutter build apk --release --split-per-abi
+```
+
+Teknik ayrıntılar aşağıda İngilizce olarak anlatılmıştır.
+
+---
+
+# Technical documentation
 
 An offline-first Rust core that turns a phone photo of an İnönü exam sheet into per-student
 learning-outcome (PÇ) results, with every uncertain field routed to instructor review. The same
